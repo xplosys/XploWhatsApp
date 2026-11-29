@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /*
- * Appearance menu: a light / dark / system mode, plus a choice of dark theme.
+ * Appearance menu: a light / dark mode, plus a choice of dark theme.
  * Both are saved in this browser (localStorage) and applied to <html> as
  * data-theme="light|dark" and data-palette="<theme>". The colors for each
  * dark theme live in globals.css under [data-theme="dark"][data-palette=...].
@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 const MODE_KEY = "xp-theme";
 const PALETTE_KEY = "xp-dark-theme";
 
-type Mode = "light" | "dark" | "system";
+type Mode = "light" | "dark";
 
 export const DARK_THEMES = [
   { id: "violet", label: "Violet", base: "#3b1d8f", glow: "#7d5fd6" },
@@ -26,14 +26,6 @@ export const DARK_THEMES = [
 type Palette = (typeof DARK_THEMES)[number]["id"];
 const DEFAULT_PALETTE: Palette = "indigo";
 
-function read(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
 function write(key: string, value: string) {
   try {
     localStorage.setItem(key, value);
@@ -42,54 +34,29 @@ function write(key: string, value: string) {
   }
 }
 
-function savedPalette(): Palette {
-  const p = read(PALETTE_KEY);
-  return DARK_THEMES.some((t) => t.id === p) ? (p as Palette) : DEFAULT_PALETTE;
-}
-
-function systemDark() {
-  return typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-}
-
 function apply(mode: Mode, palette: Palette) {
   const d = document.documentElement;
-  d.setAttribute("data-theme", mode === "system" ? (systemDark() ? "dark" : "light") : mode);
+  d.setAttribute("data-theme", mode);
   d.setAttribute("data-palette", palette);
-  // The mode and palette are read back from these, so every open menu stays in step.
-  d.setAttribute("data-theme-mode", mode);
 }
 
 function snapshot(): string {
   const d = document.documentElement;
-  return `${d.getAttribute("data-theme-mode") ?? "system"}|${d.getAttribute("data-palette") ?? DEFAULT_PALETTE}|${d.getAttribute("data-theme") ?? "light"}`;
+  return `${d.getAttribute("data-theme") === "dark" ? "dark" : "light"}|${d.getAttribute("data-palette") ?? DEFAULT_PALETTE}`;
 }
 
 function subscribe(cb: () => void) {
   const obs = new MutationObserver(cb);
-  obs.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-theme", "data-palette", "data-theme-mode"],
-  });
+  obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-palette"] });
   return () => obs.disconnect();
 }
 
 function useAppearance() {
-  const snap = useSyncExternalStore(subscribe, snapshot, () => `system|${DEFAULT_PALETTE}|light`);
-  const [mode, palette, resolved] = snap.split("|") as [Mode, Palette, "light" | "dark"];
-
-  // In system mode, follow the operating system when it switches.
-  useEffect(() => {
-    if (mode !== "system" || !window.matchMedia) return;
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => apply("system", savedPalette());
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, [mode]);
-
+  const snap = useSyncExternalStore(subscribe, snapshot, () => `light|${DEFAULT_PALETTE}`);
+  const [mode, palette] = snap.split("|") as [Mode, Palette];
   return {
     mode,
     palette,
-    resolved,
     setMode(next: Mode) {
       write(MODE_KEY, next);
       apply(next, palette);
@@ -120,16 +87,6 @@ const MODES: { value: Mode; label: string; icon: React.ReactNode }[] = [
     icon: (
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
         <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-      </svg>
-    ),
-  },
-  {
-    value: "system",
-    label: "System",
-    icon: (
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-        <rect x="3" y="4" width="18" height="12" rx="2" />
-        <path d="M8 20h8M12 16v4" />
       </svg>
     ),
   },
@@ -190,7 +147,7 @@ export function ThemeToggle({ className = "", align = "auto" }: { className?: st
           className={`absolute top-12 z-50 w-[min(19rem,calc(100vw-2rem))] rounded-card border border-line bg-surface p-4 text-ink shadow-card ${position}`}
         >
           <p className="mb-2 text-xs font-bold tracking-wider text-muted uppercase">Mode</p>
-          <div role="radiogroup" aria-label="Mode" className="grid grid-cols-3 gap-1 rounded-control bg-surface-muted p-1">
+          <div role="radiogroup" aria-label="Mode" className="grid grid-cols-2 gap-1 rounded-control bg-surface-muted p-1">
             {MODES.map((m) => (
               <button
                 key={m.value}
@@ -248,5 +205,8 @@ export function ThemeToggle({ className = "", align = "auto" }: { className?: st
   );
 }
 
-/** Runs before paint so the saved or system theme applies without a flash. */
-export const themeInitScript = `(function(){var d=document.documentElement,m,p,t;try{m=localStorage.getItem("${MODE_KEY}");p=localStorage.getItem("${PALETTE_KEY}")}catch(e){}if(m!=="dark"&&m!=="light")m="system";t=m==="system"?(window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):m;if(!/^(${DARK_THEMES.map((t) => t.id).join("|")})$/.test(p||""))p="${DEFAULT_PALETTE}";d.setAttribute("data-theme",t);d.setAttribute("data-palette",p);d.setAttribute("data-theme-mode",m)})()`;
+/**
+ * Runs before paint so the saved theme applies without a flash. With nothing saved
+ * (or an old "system" value), the first visit starts from the device's light/dark setting.
+ */
+export const themeInitScript = `(function(){var d=document.documentElement,m,p;try{m=localStorage.getItem("${MODE_KEY}");p=localStorage.getItem("${PALETTE_KEY}")}catch(e){}if(m!=="dark"&&m!=="light")m=window.matchMedia&&matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";if(!/^(${DARK_THEMES.map((t) => t.id).join("|")})$/.test(p||""))p="${DEFAULT_PALETTE}";d.setAttribute("data-theme",m);d.setAttribute("data-palette",p)})()`;
