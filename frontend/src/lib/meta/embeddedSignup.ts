@@ -68,7 +68,9 @@ export function loadFacebookSdk(config: SignupConfig): Promise<FBStatic> {
 function extrasFor(version: string): Record<string, unknown> {
   // v4: products come from the Login for Business configuration; extras.setup stays empty.
   // v5 and previews: the version is named explicitly.
-  return version === "v4" ? { setup: {} } : { setup: {}, version };
+  // sessionInfoVersion 3 asks Meta to post the selected WABA and number IDs back to this
+  // window (the WA_EMBEDDED_SIGNUP message read below).
+  return version === "v4" ? { setup: {}, sessionInfoVersion: "3" } : { setup: {}, sessionInfoVersion: "3", version };
 }
 
 function parseMessage(event: MessageEvent): SignupSessionInfo | null {
@@ -121,15 +123,11 @@ export function launchEmbeddedSignup(fb: FBStatic, config: SignupConfig): Promis
           return;
         }
         maybeFinish();
-        // The session info message normally arrives first; give it a moment if not.
+        // The session info message normally arrives first; give it a moment if not. If
+        // it never comes, send the code anyway: the server reads which account was
+        // shared from the access Meta granted (the code expires in about 30 seconds).
         window.setTimeout(() => {
-          if (!settled) {
-            finish(
-              info?.waba_id
-                ? { kind: "finished", code: code!, info }
-                : { kind: "cancelled", error: "Meta did not say which WhatsApp account was selected. Please try again." },
-            );
-          }
+          if (!settled) finish({ kind: "finished", code: code!, info: info ?? { event: "FINISH" } });
         }, 4000);
       },
       {

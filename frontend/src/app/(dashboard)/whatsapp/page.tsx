@@ -109,7 +109,7 @@ export default function WhatsAppPage() {
         body: {
           session_id: session.session_id,
           code: outcome.code,
-          waba_id: outcome.info.waba_id,
+          waba_id: outcome.info.waba_id ?? null,
           phone_number_id: outcome.info.phone_number_id ?? null,
           business_id: outcome.info.business_id ?? null,
           event: outcome.info.event,

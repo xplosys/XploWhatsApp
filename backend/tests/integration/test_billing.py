@@ -685,6 +685,47 @@ async def test_trial_reminder_and_end(register: RegisterFn, su_conn: Any, databa
     assert set(usage.values()) == {0}
 
 
+async def test_free_demo_plan_after_trial_ends(
+    register: RegisterFn, client: httpx.AsyncClient, su_conn: Any, database: Any
+) -> None:
+    """A Super Admin puts a business whose trial ended on the free demo plan: it has no end
+    date, the sweeper leaves it alone, the limits come back, and a paid plan can still
+    replace it."""
+    from app.cli import _give_free_plan
+    from app.modules.billing.notices import sweep
+
+    owner = await register("owner@acme.in")
+    await su_conn.execute("UPDATE subscriptions SET trial_ends_at = now() - interval '1 minute'")
+    await sweep()
+    assert (await owner.get(f"{API}/billing/subscription")).json()["in_force"] is False
+
+    h = await super_admin(client)
+    tenant_id = (await client.get(f"{API}/admin/tenants", headers=h)).json()["items"][0]["id"]
+    assert (await owner.post(f"{API}/admin/tenants/{tenant_id}/free-plan", json={})).status_code == 403
+    r = await client.post(f"{API}/admin/tenants/{tenant_id}/free-plan", headers=h, json={})
+    assert r.status_code == 200 and r.json()["plan_code"] == "demo"
+    assert r.json()["subscription_status"] == "active"
+
+    sub = (await owner.get(f"{API}/billing/subscription")).json()
+    assert sub["in_force"] is True and sub["plan_code"] == "demo" and sub["status"] == "active"
+    assert sub["current_period_end"] is None and sub["gateway"] is None and sub["price"] is None
+    usage = {u["key"]: u["limit"] for u in (await owner.get(f"{API}/billing/usage")).json()}
+    assert usage["monthly_ai_messages"] > 0 and usage["max_whatsapp_numbers"] > 0
+    assert (await sweep())["tenants"] == 0  # nothing ever comes due on it
+
+    # Giving it again changes nothing; the CLI does the same by the owner's email.
+    await client.post(f"{API}/admin/tenants/{tenant_id}/free-plan", headers=h, json={})
+    assert await _give_free_plan("owner@acme.in", "demo") == "Acme Clinic"
+    assert await su_conn.fetchval("SELECT count(*) FROM subscriptions WHERE status = 'active'") == 1
+    assert (
+        await su_conn.fetchval("SELECT count(*) FROM audit_logs WHERE action = 'billing.free_plan_given'")
+        == 1
+    )
+
+    r = await client.post(f"{API}/admin/tenants/{tenant_id}/free-plan", headers=h, json={"plan_code": "nope"})
+    assert r.status_code == 404
+
+
 async def test_gateway_non_json_error_is_a_gateway_error(monkeypatch: Any) -> None:
     """A proxy's HTML error page from a gateway becomes a clean gateway error, not a crash."""
     import httpx

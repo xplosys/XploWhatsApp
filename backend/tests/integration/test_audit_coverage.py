@@ -37,6 +37,7 @@ AUDITED_IN_SERVICE = {
     "POST /api/v1/billing/checkout/stripe/confirm": "billing.subscription_started",
     "POST /api/v1/admin/tenants/{tenant_id}/suspend": "admin.tenant_suspended",
     "POST /api/v1/admin/tenants/{tenant_id}/reactivate": "admin.tenant_reactivated",
+    "POST /api/v1/admin/tenants/{tenant_id}/free-plan": "billing.free_plan_given",
 }
 
 # Changes nothing worth an audit entry, or keeps its own record.

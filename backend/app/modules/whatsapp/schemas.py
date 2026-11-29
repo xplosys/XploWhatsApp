@@ -24,7 +24,9 @@ class OnboardingSessionOut(BaseModel):
 class OnboardingComplete(BaseModel):
     session_id: str = Field(min_length=16, max_length=128)
     code: str = Field(min_length=1, max_length=2048)
-    waba_id: str = Field(pattern=r"^\d{5,32}$")
+    # Meta's session-info message names the account. When it does not arrive, the
+    # server finds the account from the access the code grants.
+    waba_id: str | None = Field(default=None, pattern=r"^\d{5,32}$")
     phone_number_id: str | None = Field(default=None, pattern=r"^\d{5,32}$")
     business_id: str | None = Field(default=None, pattern=r"^\d{1,32}$")
     event: str | None = Field(default=None, max_length=64)

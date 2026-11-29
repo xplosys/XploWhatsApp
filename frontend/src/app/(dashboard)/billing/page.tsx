@@ -116,6 +116,9 @@ function PlanStatus({
               {sub.gateway && <> through {sub.gateway === "razorpay" ? "Razorpay" : "Stripe"}</>}.
             </p>
           )}
+          {sub.status === "active" && !sub.gateway && !sub.current_period_end && (
+            <p className="text-ink-2">A free plan with no end date. You can choose a paid plan below at any time.</p>
+          )}
           {sub.status === "past_due" && (
             <Alert tone="warning">
               Your latest payment didn&apos;t go through. The payment provider will retry; update your card or UPI
