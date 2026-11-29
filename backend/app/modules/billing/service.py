@@ -39,6 +39,7 @@ from app.modules.billing.models import (
 log = structlog.get_logger(__name__)
 
 TRIAL_PLAN_CODE = "trial"
+FREE_PLAN_CODE = "demo"
 LIVE_STATUSES = ("trialing", "active", "past_due")
 
 
@@ -76,6 +77,63 @@ async def start_trial(session: AsyncSession, tenant_id: uuid.UUID) -> Subscripti
         notices=[],
     )
     session.add(sub)
+    return sub
+
+
+async def give_free_plan(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    plan_code: str = FREE_PLAN_CODE,
+    *,
+    actor_user_id: uuid.UUID | None = None,
+) -> Subscription:
+    """Put a business on a free plan that has no end date (for demos and pilots). Ends
+    the trial or ended plan it had. A business with a paid plan keeps it: cancel that
+    first, so nobody is charged for a plan they no longer have."""
+    plan = (
+        await session.execute(
+            select(SubscriptionPlan).where(SubscriptionPlan.code == plan_code, SubscriptionPlan.is_active)
+        )
+    ).scalar_one_or_none()
+    if plan is None:
+        raise NotFound(f"There is no active plan '{plan_code}'. Run the seed command.", code="plan_not_found")
+    current = await current_subscription(session, tenant_id, lock=True)
+    if current is not None and current.gateway_subscription_id and in_force(current):
+        raise Conflict(
+            "This business pays for its plan. Cancel the paid plan before giving it a free one.",
+            code="already_subscribed",
+        )
+    if current is not None and current.plan_id == plan.id and current.gateway is None and in_force(current):
+        return current
+    now = _now()
+    if current is not None:
+        current.status = (
+            SubscriptionStatus.EXPIRED
+            if current.status == SubscriptionStatus.TRIALING
+            else SubscriptionStatus.CANCELED
+        )
+        current.ended_at = now
+        await session.flush()
+    sub = Subscription(
+        tenant_id=tenant_id,
+        plan_id=plan.id,
+        status=SubscriptionStatus.ACTIVE,
+        current_period_start=now,
+        notices=[],
+    )
+    session.add(sub)
+    await session.flush()
+    from app.modules.audit.service import record
+
+    await record(
+        session,
+        "billing.free_plan_given",
+        tenant_id=tenant_id,
+        actor_user_id=actor_user_id,
+        target_type="subscription",
+        target_id=sub.id,
+        details={"plan": plan.code},
+    )
     return sub
 
 

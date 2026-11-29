@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import secrets
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -195,7 +195,7 @@ async def revoke_all_credentials(session: AsyncSession, account: WhatsAppAccount
 @dataclass
 class OnboardingInput:
     code: str
-    waba_id: str
+    waba_id: str | None
     phone_number_id: str | None
     business_id: str | None
     event: str | None
@@ -277,7 +277,8 @@ async def complete_onboarding(
 ) -> WhatsAppAccount:
     """Server side of Embedded Signup. The browser's IDs are hints: every one is
     re-verified against Graph API with the token Meta issued for this business."""
-    await _check_ownership(session, tenant_id, data.waba_id, data.phone_number_id)
+    if data.waba_id:
+        await _check_ownership(session, tenant_id, data.waba_id, data.phone_number_id)
     try:
         token = await graph.exchange_code(data.code)
     except GraphError as exc:
@@ -285,6 +286,19 @@ async def complete_onboarding(
             exc, "Meta did not accept the sign-up code. It expires after about 30 seconds; please try again."
         ) from exc
     info = await _verify_token(graph, token)
+    if not data.waba_id:
+        # The browser did not get Meta's session-info message (it can be lost or late).
+        # The token itself says which accounts the business shared with us.
+        granted = sorted(info.targets_for("whatsapp_business_management"))
+        if len(granted) != 1:
+            raise ValidationFailed(
+                "Meta did not say which WhatsApp account was selected"
+                + (" and access was granted to several." if granted else ".")
+                + " Please try again and choose one WhatsApp Business Account.",
+                code="waba_not_identified",
+            )
+        data = replace(data, waba_id=granted[0], phone_number_id=None)
+        await _check_ownership(session, tenant_id, granted[0], None)
     coexistence = (data.event or "").upper() == "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"
     return await _attach_account(
         session, tenant_id, user_id, data, graph, token, info, coexistence=coexistence, register=True
@@ -330,6 +344,7 @@ async def _attach_account(
     coexistence: bool,
     register: bool,
 ) -> WhatsAppAccount:
+    assert data.waba_id, "the WhatsApp Business Account is known by now"
     granted = info.targets_for("whatsapp_business_management")
     if granted and data.waba_id not in granted:
         raise ValidationFailed(

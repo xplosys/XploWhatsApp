@@ -118,6 +118,27 @@ async def reactivate_tenant(tenant_id: uuid.UUID, ctx: SuperAdmin, meta: Meta) -
     return await _set_status(tenant_id, "active", ctx, meta)
 
 
+class FreePlanIn(BaseModel):
+    plan_code: str = "demo"
+
+
+@router.post("/tenants/{tenant_id}/free-plan", response_model=AdminTenantOut)
+async def give_free_plan(
+    tenant_id: uuid.UUID, body: FreePlanIn, ctx: SuperAdmin, meta: Meta
+) -> AdminTenantOut:
+    """Put a business on a free plan with no end date (for demos and pilots)."""
+    from app.modules.billing import service as billing
+
+    async with admin_transaction() as session:
+        tenant = await session.get(Tenant, tenant_id)
+        if tenant is None or tenant.deleted_at is not None:
+            raise NotFound("Tenant not found.")
+        await billing.give_free_plan(session, tenant_id, body.plan_code, actor_user_id=ctx.user.id)
+        await session.flush()
+        row = (await session.execute(_tenant_query().where(Tenant.id == tenant_id))).one()
+        return _out(row)
+
+
 class DeletedTenantOut(BaseModel):
     id: uuid.UUID
     name: str

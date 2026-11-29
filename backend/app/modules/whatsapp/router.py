@@ -126,7 +126,11 @@ async def complete_onboarding(body: OnboardingComplete, ctx: Manager, meta: Meta
     if owner.get("tenant_id") != str(ctx.tenant_id) or owner.get("user_id") != str(ctx.user.id):
         raise Forbidden("This sign-up session belongs to someone else.", code="onboarding_mismatch")
 
-    existing = await service.account_by_waba_id(ctx.session, ctx.tenant_id, body.waba_id)
+    known_wabas = set(
+        await ctx.session.scalars(
+            select(WhatsAppAccount.waba_id).where(WhatsAppAccount.tenant_id == ctx.tenant_id)
+        )
+    )
     if body.phone_number_id:
         target = await service.number_by_phone_number_id(ctx.session, ctx.tenant_id, body.phone_number_id)
         if target is None or target.status != NumberStatus.CONNECTED:
@@ -155,13 +159,13 @@ async def complete_onboarding(body: OnboardingComplete, ctx: Manager, meta: Meta
         )
     await record(
         ctx.session,
-        "whatsapp.reconnected" if existing else "whatsapp.connected",
+        "whatsapp.reconnected" if account.waba_id in known_wabas else "whatsapp.connected",
         tenant_id=ctx.tenant_id,
         actor_user_id=ctx.user.id,
         meta=meta,
         target_type="whatsapp_account",
         target_id=account.id,
-        details={"waba_id": body.waba_id, "phone_number_id": body.phone_number_id, "event": body.event},
+        details={"waba_id": account.waba_id, "phone_number_id": body.phone_number_id, "event": body.event},
     )
     return await _account_out(ctx, account)
 

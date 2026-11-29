@@ -165,6 +165,26 @@ async def test_embedded_signup_onboards_account(
     assert "whatsapp.connected" in actions and "whatsapp.pin_viewed" in actions
 
 
+async def test_onboarding_without_session_info_finds_account_from_token(
+    register: RegisterFn, meta: FakeMeta, su_conn: Any
+) -> None:
+    """Meta's session-info message never reached the browser: the code alone is enough,
+    since the token says which account the business shared."""
+    owner = await register("owner@sunrisedental.in", "Sunrise Dental")
+    s = await owner.post(f"{API}/whatsapp/onboarding/sessions")
+    r = await owner.post(
+        f"{API}/whatsapp/onboarding/complete",
+        json={"session_id": s.json()["session_id"], "code": "good-code", "event": "FINISH"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["waba_id"] == WABA_ID and r.json()["status"] == "connected"
+    assert [n["phone_number_id"] for n in r.json()["numbers"]] == [PHONE_NUMBER_ID]
+    details = await su_conn.fetchval(
+        "SELECT details->>'waba_id' FROM audit_logs WHERE action = 'whatsapp.connected'"
+    )
+    assert details == WABA_ID
+
+
 async def test_onboarding_session_is_single_use_and_bound_to_user(
     register: RegisterFn, meta: FakeMeta
 ) -> None:

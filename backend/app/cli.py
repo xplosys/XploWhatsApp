@@ -40,6 +40,29 @@ DEFAULT_PLANS = [
             "platform_ai_keys": 1,
         },
     },
+    {
+        # A free plan with no end date, for demos and pilots. Not on the public price
+        # list: a Super Admin gives it to a business (admin console or `give-free-plan`).
+        "code": "demo",
+        "name": "Free demo",
+        "description": "Free plan with no end date, for demos and pilots.",
+        "trial_days": 0,
+        "is_public": False,
+        "sort_order": 1,
+        "features": [
+            "Up to 2 WhatsApp numbers",
+            "AI replies from your own documents",
+            "Shared inbox, leads and appointments",
+        ],
+        "limits": {
+            "max_users": 5,
+            "max_whatsapp_numbers": 2,
+            "max_knowledge_documents": 50,
+            "max_storage_mb": 500,
+            "monthly_ai_messages": 2000,
+            "platform_ai_keys": 1,
+        },
+    },
 ]
 
 
@@ -113,6 +136,42 @@ def create_super_admin(email: str, full_name: str = "Platform Admin") -> None:
         raise typer.BadParameter("Passwords do not match.")
     asyncio.run(_create_super_admin(email, full_name, password))
     typer.echo(f"Super Admin ready: {email}. Sign in and enable two-factor authentication.")
+
+
+async def _give_free_plan(owner_email: str, plan_code: str) -> str:
+    from app.db.session import admin_transaction
+    from app.modules.auth.models import User
+    from app.modules.billing import service as billing
+    from app.modules.tenants.models import Tenant, TenantMembership, TenantRole
+
+    await _seed_plans()  # the free plan exists even if `seed` was run before it was added
+    async with admin_transaction() as session:
+        user = await session.scalar(select(User).where(User.email == owner_email))
+        if user is None:
+            raise typer.BadParameter(f"No user {owner_email}.")
+        tenants = list(
+            await session.scalars(
+                select(Tenant)
+                .join(TenantMembership, TenantMembership.tenant_id == Tenant.id)
+                .where(
+                    TenantMembership.user_id == user.id,
+                    TenantMembership.role == TenantRole.OWNER,
+                    Tenant.deleted_at.is_(None),
+                )
+            )
+        )
+        if len(tenants) != 1:
+            raise typer.BadParameter(f"{owner_email} owns {len(tenants)} businesses; expected exactly one.")
+        await billing.give_free_plan(session, tenants[0].id, plan_code)
+        return tenants[0].name
+
+
+@cli.command("give-free-plan")
+def give_free_plan(owner_email: str, plan_code: str = "demo") -> None:
+    """Put the business this person owns on a free plan with no end date (default: the
+    "demo" plan), so the AI assistant keeps replying. Run `seed` first."""
+    name = asyncio.run(_give_free_plan(owner_email, plan_code))
+    typer.echo(f"{name} is now on the free '{plan_code}' plan. It has no end date.")
 
 
 @cli.command("ensure-bucket")

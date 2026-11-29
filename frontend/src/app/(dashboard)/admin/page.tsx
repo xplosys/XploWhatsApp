@@ -61,6 +61,18 @@ export default function AdminPage() {
     }
   }
 
+  async function giveFreePlan(t: AdminTenant) {
+    setBusy(`plan:${t.id}`);
+    try {
+      await api(`/admin/tenants/${t.id}/free-plan`, { method: "POST", body: { plan_code: "demo" } });
+      await load(q);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <>
       <header>
@@ -121,6 +133,11 @@ export default function AdminPage() {
                         <Badge tone={t.status === "active" ? "success" : "danger"}>{t.status}</Badge>
                       </td>
                       <td className="px-6 py-3 text-right">
+                        {t.plan_code !== "demo" && (
+                          <Button variant="secondary" className="mr-2 py-1" loading={busy === `plan:${t.id}`} onClick={() => giveFreePlan(t)}>
+                            Give free demo plan
+                          </Button>
+                        )}
                         <Button variant={t.status === "active" ? "danger" : "secondary"} className="py-1" loading={busy === t.id} onClick={() => toggle(t)}>
                           {t.status === "active" ? "Suspend" : "Reactivate"}
                         </Button>
