@@ -419,7 +419,7 @@ async def test_status_for_message_sent_elsewhere_is_ignored_not_failed(
     assert results[-2:] == ["retry", "ignored"]
     row = await su_conn.fetchrow("SELECT status, attempts, last_error FROM webhook_events")
     assert row["status"] == "ignored" and row["attempts"] == UNKNOWN_STATUS_ATTEMPTS
-    assert "not sent through XploWhatsApp" in row["last_error"]
+    assert "not sent through XploChat" in row["last_error"]
 
 
 async def test_free_form_outside_window_requires_template(

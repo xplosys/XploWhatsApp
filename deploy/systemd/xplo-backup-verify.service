@@ -1,5 +1,5 @@
 [Unit]
-Description=XploWhatsApp weekly restore check
+Description=XploChat weekly restore check
 Requires=docker.service
 After=docker.service
 

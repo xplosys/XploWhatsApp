@@ -360,7 +360,7 @@ async def test_razorpay_checkout_invoices_and_seats(
     assert (inv["subtotal"], inv["tax_total"], inv["total"]) == ("2600.00", "468.00", "3068.00")
     assert inv["taxes"] == [{"name": "IGST", "rate": "18", "amount": "468.00"}]
     assert [(i["description"], i["amount"], i["sac"]) for i in inv["line_items"]] == [
-        ("XploWhatsApp Growth, monthly", "2000.00", "998314"),
+        ("XploChat Growth, monthly", "2000.00", "998314"),
         ("Extra seats (2)", "600.00", "998314"),
     ]
     assert inv["buyer"]["gstin"] == INDIA_GSTIN and inv["seller"]["gstin"] == "29AAACX1234A1ZT"
@@ -670,14 +670,14 @@ async def test_trial_reminder_and_end(register: RegisterFn, su_conn: Any, databa
     await su_conn.execute("UPDATE subscriptions SET trial_ends_at = now() + interval '2 days'")
     OUTBOX.clear()
     assert (await sweep())["applied"] == 1
-    assert [m.subject for m in OUTBOX] == ["Your XploWhatsApp trial ends in 2 days"]
+    assert [m.subject for m in OUTBOX] == ["Your XploChat trial ends in 2 days"]
     assert (await sweep())["tenants"] == 0  # only once
 
     await su_conn.execute("UPDATE subscriptions SET trial_ends_at = now() - interval '1 minute'")
     # Access ends at the trial's end even before the sweeper runs.
     assert (await owner.get(f"{API}/billing/subscription")).json()["in_force"] is False
     assert (await sweep())["applied"] == 1
-    assert OUTBOX[-1].subject == "Your XploWhatsApp trial has ended"
+    assert OUTBOX[-1].subject == "Your XploChat trial has ended"
     assert "/billing" in OUTBOX[-1].text
     sub = (await owner.get(f"{API}/billing/subscription")).json()
     assert sub["status"] is None and sub["plan_code"] is None

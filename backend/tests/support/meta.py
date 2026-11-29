@@ -1,4 +1,4 @@
-"""A fake Graph API for tests. It answers the documented endpoints XploWhatsApp
+"""A fake Graph API for tests. It answers the documented endpoints XploChat
 uses with Meta-shaped responses, records every request, and can be told to fail."""
 
 from __future__ import annotations
@@ -118,7 +118,7 @@ class FakeMeta:
             if method == "DELETE":
                 self.subscribed = False
                 return httpx.Response(200, json={"success": True})
-            data = [{"whatsapp_business_api_data": {"id": self.app_id, "name": "XploWhatsApp"}}]
+            data = [{"whatsapp_business_api_data": {"id": self.app_id, "name": "XploChat"}}]
             return httpx.Response(200, json={"data": data if self.subscribed else []})
         if path == f"/{WABA_ID}/message_templates":
             after = q.get("after")

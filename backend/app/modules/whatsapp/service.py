@@ -240,7 +240,7 @@ async def _check_ownership(
     owner = await _waba_owner(session, waba_id)
     if owner is not None and owner != tenant_id:
         raise Conflict(
-            "This WhatsApp Business Account is already connected to another XploWhatsApp workspace.",
+            "This WhatsApp Business Account is already connected to another XploChat workspace.",
             code="waba_in_use",
         )
     if phone_number_id:
@@ -333,7 +333,7 @@ async def _attach_account(
     granted = info.targets_for("whatsapp_business_management")
     if granted and data.waba_id not in granted:
         raise ValidationFailed(
-            "The selected WhatsApp account was not shared with XploWhatsApp.", code="waba_not_shared"
+            "The selected WhatsApp account was not shared with XploChat.", code="waba_not_shared"
         )
 
     try:
@@ -350,7 +350,7 @@ async def _attach_account(
     try:
         await graph.subscribe_app(token, data.waba_id)
     except GraphError as exc:
-        raise meta_error(exc, "Could not subscribe XploWhatsApp to this account's webhooks.") from exc
+        raise meta_error(exc, "Could not subscribe XploChat to this account's webhooks.") from exc
 
     now = datetime.now(UTC)
     account = await account_by_waba_id(session, tenant_id, data.waba_id)
@@ -482,8 +482,7 @@ async def check_health(
             add_health_issue(
                 account,
                 "token_invalid",
-                "Meta no longer accepts XploWhatsApp's access to this account. "
-                "Reconnect it to resume messaging.",
+                "Meta no longer accepts XploChat's access to this account. Reconnect it to resume messaging.",
                 details=exc.public(),
             )
         else:
@@ -629,7 +628,7 @@ async def sync_templates(session: AsyncSession, account: WhatsAppAccount, graph:
             add_health_issue(
                 account,
                 "token_invalid",
-                "Meta no longer accepts XploWhatsApp's access. Reconnect to sync templates.",
+                "Meta no longer accepts XploChat's access. Reconnect to sync templates.",
             )
         raise meta_error(exc, "Could not fetch templates from Meta.") from exc
     for key, template in existing.items():

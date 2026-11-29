@@ -43,7 +43,7 @@ AI_LATENCY_SECONDS = float(os.environ.get("E2E_AI_LATENCY_MS", "0")) / 1000
 
 PROVIDER_HOSTS = {provider: host for host, provider in HOSTS.items()}
 
-app = FastAPI(title="XploWhatsApp test fakes", docs_url=None, redoc_url=None)
+app = FastAPI(title="XploChat test fakes", docs_url=None, redoc_url=None)
 state: dict[str, Any] = {}
 client = httpx.AsyncClient(timeout=10)
 

@@ -68,7 +68,7 @@ async def run_due(tenant_id: uuid.UUID) -> list[str]:
                 await notify(
                     session,
                     tenant_id,
-                    "Your XploWhatsApp trial has ended",
+                    "Your XploChat trial has ended",
                     "Your free trial has ended, so the AI assistant has stopped replying and new "
                     "members and documents can't be added. Choose a plan to carry on; your data is kept.",
                 )
@@ -82,7 +82,7 @@ async def run_due(tenant_id: uuid.UUID) -> list[str]:
                 await notify(
                     session,
                     tenant_id,
-                    f"Your XploWhatsApp trial ends in {days} day{'s' if days != 1 else ''}",
+                    f"Your XploChat trial ends in {days} day{'s' if days != 1 else ''}",
                     "Choose a plan before your trial ends so the AI assistant keeps answering "
                     "your customers.",
                 )

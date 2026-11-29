@@ -8,7 +8,7 @@ import { AuthProvider } from "@/lib/auth/AuthProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "XploWhatsApp", template: "%s · XploWhatsApp" },
+  title: { default: "XploChat", template: "%s · XploChat" },
   description: "AI-powered WhatsApp customer engagement by XploSys.",
 };
 

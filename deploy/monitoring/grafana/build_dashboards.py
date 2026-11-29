@@ -52,7 +52,7 @@ def dashboard(uid, title, panels, desc):
 
 app = dashboard(
     "xplo-app",
-    "XploWhatsApp: app",
+    "XploChat: app",
     [
         panel("Requests per second", [("sum(rate(xplo_http_requests_total[5m]))", "all")], 0, 0, 6, 4, "reqps", "stat"),
         panel("Server errors", [('(sum(rate(xplo_http_requests_total{status=~"5.."}[5m])) or vector(0)) / clamp_min(sum(rate(xplo_http_requests_total[5m])), 0.001)', "5xx")],
@@ -85,7 +85,7 @@ app = dashboard(
 
 infra = dashboard(
     "xplo-infra",
-    "XploWhatsApp: server",
+    "XploChat: server",
     [
         panel("CPU used", [('1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))', "cpu")], 0, 0, 6, 4, "percentunit", "stat"),
         panel("Memory available", [("node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes", "available")], 6, 0, 6, 4,

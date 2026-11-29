@@ -33,7 +33,7 @@ def create_app() -> FastAPI:
     configure_logging(settings.log_level, settings.log_json)
     init_sentry(settings, "api")
     app = FastAPI(
-        title="XploWhatsApp API",
+        title="XploChat API",
         version="0.1.0",
         lifespan=lifespan,
         docs_url=None if settings.is_production_like else "/docs",

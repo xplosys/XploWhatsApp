@@ -267,7 +267,7 @@ async def _handle_account_update(
     if event == "PARTNER_APP_UNINSTALLED":
         account.status = AccountStatus.NEEDS_RECONNECT
         account.health = AccountHealth.ERROR
-        wa.add_health_issue(account, "app_uninstalled", "The business removed XploWhatsApp's access in Meta.")
+        wa.add_health_issue(account, "app_uninstalled", "The business removed XploChat's access in Meta.")
     elif event == "ACCOUNT_DELETED":
         await wa.mark_disconnected(session, account)
         wa.add_health_issue(
@@ -302,7 +302,7 @@ async def process_event(event_id: uuid.UUID, tenant_id: uuid.UUID) -> str:
             if event.field == "messages":
                 handled = await _handle_messages(session, tenant_id, value, attempts=event.attempts)
                 if not handled:
-                    event.last_error = "Status for a message not sent through XploWhatsApp."
+                    event.last_error = "Status for a message not sent through XploChat."
             elif event.field == "message_template_status_update":
                 await _handle_template_status(session, tenant_id, account.id if account else None, value)
             elif event.field == "template_category_update":

@@ -108,7 +108,7 @@ class Razorpay(PaymentGateway):
             "period": "monthly" if price.interval == "month" else "yearly",
             "interval": 1,
             "item": {
-                "name": f"XploWhatsApp {plan.name}",
+                "name": f"XploChat {plan.name}",
                 "amount": minor_units(with_tax(price.amount, price.tax_rate)),
                 "currency": price.currency,
                 "description": f"{plan.name}, billed {'monthly' if price.interval == 'month' else 'yearly'}",
@@ -150,7 +150,7 @@ class Razorpay(PaymentGateway):
             client={
                 "key": self.key_id,
                 "subscription_id": sub["id"],
-                "name": "XploWhatsApp",
+                "name": "XploChat",
                 "description": req.plan.name,
                 "prefill": prefill,
                 "notes": {"tenant_id": str(req.tenant_id)},

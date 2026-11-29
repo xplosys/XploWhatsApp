@@ -1,6 +1,6 @@
 # Launch checklist
 
-What must be true before XploWhatsApp takes its first outside business, in the order to do it.
+What must be true before XploChat takes its first outside business, in the order to do it.
 Tick each line on the day. Items marked **(XploSys)** are business or legal steps that no
 code can do; everything else is a command or a screen in the product.
 
@@ -85,17 +85,17 @@ for on the day, and keep answers to what the product really does.
 
 ### Permissions to request
 
-Request only these two. XploWhatsApp makes no call that needs `business_management`, so do
+Request only these two. XploChat makes no call that needs `business_management`, so do
 not request it unless Meta's form says Embedded Signup for Tech Providers now requires it.
 
-| Permission | What XploWhatsApp does with it | Calls (all server to server, with the business's own token from Embedded Signup) |
+| Permission | What XploChat does with it | Calls (all server to server, with the business's own token from Embedded Signup) |
 |---|---|---|
 | `whatsapp_business_management` | Connects a business's WhatsApp Business Account after Embedded Signup: confirms the account and number it chose, subscribes our app to its webhooks, registers the number for the Cloud API, checks the connection's health daily, and lists its approved message templates so staff can send them. Disconnecting unsubscribes the app. | `GET /debug_token`, `GET /{waba_id}`, `GET /{waba_id}/phone_numbers`, `POST/GET/DELETE /{waba_id}/subscribed_apps`, `POST /{phone_number_id}/register`, `GET /{waba_id}/message_templates` |
 | `whatsapp_business_messaging` | Receives customers' messages through the webhook and sends the business's replies: answers from the business's AI assistant (grounded only in the business's own information, with a hand-over to a person) and messages typed by its staff in the shared inbox. Free-form messages only inside the 24-hour customer service window; templates outside it. | Webhook `messages`; `POST /{phone_number_id}/messages` |
 
 Suggested text for "How will your app use this permission?":
 
-> **whatsapp_business_management:** XploWhatsApp is a customer-service inbox and AI
+> **whatsapp_business_management:** XploChat is a customer-service inbox and AI
 > assistant for small businesses. A business owner connects their own WhatsApp Business
 > Account with Embedded Signup. We use this permission, with the token Embedded Signup
 > returns for that business, to confirm the account and phone number they selected,

@@ -1,4 +1,4 @@
-"""Fake Razorpay and Stripe APIs for tests. They answer the endpoints XploWhatsApp uses
+"""Fake Razorpay and Stripe APIs for tests. They answer the endpoints XploChat uses
 with responses shaped like the documented ones, keep the objects they create, record
 every request, and build signed webhooks the way each gateway signs them."""
 

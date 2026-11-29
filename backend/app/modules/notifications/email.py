@@ -55,8 +55,8 @@ def send_email(email: OutgoingEmail) -> None:
 def verification_email(to: str, link: str) -> OutgoingEmail:
     return OutgoingEmail(
         to=to,
-        subject="Verify your XploWhatsApp email",
-        text=f"Welcome to XploWhatsApp.\n\nConfirm your email address by opening this link:\n{link}\n\n"
+        subject="Verify your XploChat email",
+        text=f"Welcome to XploChat.\n\nConfirm your email address by opening this link:\n{link}\n\n"
         "If you did not create an account, you can ignore this email.",
     )
 
@@ -64,7 +64,7 @@ def verification_email(to: str, link: str) -> OutgoingEmail:
 def password_reset_email(to: str, link: str) -> OutgoingEmail:
     return OutgoingEmail(
         to=to,
-        subject="Reset your XploWhatsApp password",
+        subject="Reset your XploChat password",
         text=f"Someone asked to reset the password for this account.\n\nReset it here (valid for 1 hour):\n"
         f"{link}\n\nIf this was not you, ignore this email; your password stays the same.",
     )
@@ -73,9 +73,9 @@ def password_reset_email(to: str, link: str) -> OutgoingEmail:
 def invitation_email(to: str, tenant_name: str, inviter: str, link: str) -> OutgoingEmail:
     return OutgoingEmail(
         to=to,
-        subject=f"You're invited to {tenant_name} on XploWhatsApp",
+        subject=f"You're invited to {tenant_name} on XploChat",
         text=(
-            f"{inviter} invited you to join {tenant_name} on XploWhatsApp.\n\n"
+            f"{inviter} invited you to join {tenant_name} on XploChat.\n\n"
             f"Accept the invitation:\n{link}\n\nThis invitation expires in 7 days."
         ),
     )

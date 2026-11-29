@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     environment: Environment = Environment.DEVELOPMENT
-    app_name: str = "XploWhatsApp"
+    app_name: str = "XploChat"
     log_level: str = "INFO"
     log_json: bool = True
 
@@ -90,7 +90,7 @@ class Settings(BaseSettings):
 
     # Email
     email_backend: EmailBackend = EmailBackend.CONSOLE
-    email_from: str = "XploWhatsApp <no-reply@xplowhatsapp.com>"
+    email_from: str = "XploChat <no-reply@xplowhatsapp.com>"
     smtp_host: str = "localhost"
     smtp_port: int = 1025
     smtp_username: str | None = None

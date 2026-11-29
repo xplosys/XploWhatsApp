@@ -1,4 +1,4 @@
-# XploWhatsApp — project status
+# XploChat — project status
 
 **Last updated:** 2026-11-13
 **Current phase:** Phase 11 (WhatsApp appointment booking) awaiting review. Phase 10 complete (production testing and release). All ten phases are built; launch waits on review and Meta App Review
@@ -79,8 +79,8 @@
 
 - **Metrics (ADR 055):** Prometheus metrics for every API route (requests, status codes, latency), every background task (runs, outcome, duration), every AI provider call (result, latency) and queue depth. Labels are bounded: no IDs, phone numbers or business names. `/metrics` needs a token outside development and is never served publicly.
 - **Dashboards:** two Grafana dashboards, provisioned from code:
-  - "XploWhatsApp: app": traffic, errors, latency, slowest routes, queue, WhatsApp sends, AI replies and provider calls;
-  - "XploWhatsApp: server": CPU, memory, disk, last backup, Postgres and Redis.
+  - "XploChat: app": traffic, errors, latency, slowest routes, queue, WhatsApp sends, AI replies and provider calls;
+  - "XploChat: server": CPU, memory, disk, last backup, Postgres and Redis.
 - **Alerts:** 15 rules, emailed through the existing SMTP settings:
   - a service down;
   - API errors or slowness;
@@ -471,5 +471,5 @@
 - Inbound media is stored and shown, but AI does not interpret images/audio/video initially.
 - Scanned PDFs need OCR, planned as an optional later feature.
 - US healthcare PHI is not supported (no WhatsApp HIPAA BAA).
-- WhatsApp messaging charges are paid by each business to Meta directly (Tech Provider model); XploWhatsApp tracks and estimates them.
+- WhatsApp messaging charges are paid by each business to Meta directly (Tech Provider model); XploChat tracks and estimates them.
 - Membership and role are read from the database on every request (no cache yet). A short Redis cache can be added if this shows up in latency metrics.

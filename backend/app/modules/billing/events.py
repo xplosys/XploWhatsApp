@@ -181,8 +181,8 @@ async def _plan_lines(session: AsyncSession, sub: Subscription, total: Decimal) 
     price = await session.get(PlanPrice, sub.price_id) if sub.price_id else None
     plan = await session.get(SubscriptionPlan, sub.plan_id)
     if price is None or plan is None:
-        return [("XploWhatsApp subscription", total)]
-    label = f"XploWhatsApp {plan.name}, {'monthly' if price.interval == 'month' else 'yearly'}"
+        return [("XploChat subscription", total)]
+    label = f"XploChat {plan.name}, {'monthly' if price.interval == 'month' else 'yearly'}"
     plan_gross = with_tax(price.amount, price.tax_rate)
     if total > plan_gross and sub.extra_seats:
         return [(label, plan_gross), (f"Extra seats ({sub.extra_seats})", total - plan_gross)]
@@ -317,7 +317,7 @@ async def notify_payment_failed(session: AsyncSession, sub: Subscription) -> Non
     await notify(
         session,
         sub.tenant_id,
-        "Your XploWhatsApp payment didn't go through",
-        "We couldn't collect your latest XploWhatsApp payment. The payment provider will try again; "
+        "Your XploChat payment didn't go through",
+        "We couldn't collect your latest XploChat payment. The payment provider will try again; "
         "please check your card or mandate on the Billing page so your plan keeps working.",
     )

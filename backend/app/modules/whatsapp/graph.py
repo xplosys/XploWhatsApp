@@ -113,7 +113,7 @@ class GraphClient:
             base_url=f"{settings.meta_graph_base_url.rstrip('/')}/{self.version}",
             timeout=httpx.Timeout(settings.meta_http_timeout_seconds, connect=5.0),
             transport=transport or _transport_override,
-            headers={"User-Agent": "XploWhatsApp/1.0"},
+            headers={"User-Agent": "XploChat/1.0"},
         )
 
     async def __aenter__(self) -> GraphClient:

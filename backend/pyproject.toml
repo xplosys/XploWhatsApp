@@ -1,7 +1,7 @@
 [project]
 name = "xplowhatsapp-backend"
 version = "0.1.0"
-description = "XploWhatsApp API and workers"
+description = "XploChat API and workers"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",

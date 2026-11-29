@@ -1,6 +1,6 @@
 # AI providers and the WhatsApp assistant
 
-How XploWhatsApp talks to Google Gemini, OpenAI and DeepSeek, how a reply is produced and checked, and what XploSys and each business need to set up. Provider APIs were re-checked against their official documentation on 2026-11-12.
+How XploChat talks to Google Gemini, OpenAI and DeepSeek, how a reply is produced and checked, and what XploSys and each business need to set up. Provider APIs were re-checked against their official documentation on 2026-11-12.
 
 ## 1. What the platform calls
 

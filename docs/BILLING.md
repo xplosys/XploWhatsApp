@@ -1,6 +1,6 @@
 # Billing and subscriptions
 
-How XploWhatsApp sells plans, collects payments and issues tax invoices. Phase 7.
+How XploChat sells plans, collects payments and issues tax invoices. Phase 7.
 
 ## The model
 

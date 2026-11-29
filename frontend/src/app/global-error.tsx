@@ -13,7 +13,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
     <html lang="en">
       <body>
         <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
-          <h1 className="text-2xl font-semibold">XploWhatsApp couldn&apos;t load</h1>
+          <h1 className="text-2xl font-semibold">XploChat couldn&apos;t load</h1>
           <p className="text-sm text-muted">
             Our team has been told. Please try again in a moment.
             {error.digest && <span className="mt-2 block font-mono text-xs">Reference: {error.digest}</span>}
