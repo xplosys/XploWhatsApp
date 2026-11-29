@@ -1,5 +1,5 @@
 [Unit]
-Description=Run the XploWhatsApp backup every night
+Description=Run the XploChat backup every night
 
 [Timer]
 # 02:30 India time (21:00 UTC), when traffic is lowest.

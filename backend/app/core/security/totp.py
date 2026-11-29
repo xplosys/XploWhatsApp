@@ -8,7 +8,7 @@ import pyotp
 
 from app.core.security.tokens import hash_token
 
-ISSUER = "XploWhatsApp"
+ISSUER = "XploChat"
 
 
 def new_secret() -> str:

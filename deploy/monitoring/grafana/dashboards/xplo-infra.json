@@ -1,6 +1,6 @@
 {
   "uid": "xplo-infra",
-  "title": "XploWhatsApp: server",
+  "title": "XploChat: server",
   "description": "CPU, memory, disk, Postgres, Redis and backups.",
   "tags": [
     "xplowhatsapp"

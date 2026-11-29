@@ -347,7 +347,7 @@ async def send_job(job_id: uuid.UUID, tenant_id: uuid.UUID) -> str:
                 wa.add_health_issue(
                     account,
                     "token_invalid",
-                    "Meta rejected XploWhatsApp's access. Reconnect to resume messaging.",
+                    "Meta rejected XploChat's access. Reconnect to resume messaging.",
                 )
         if error.retryable and job.attempts < get_settings().outbox_max_attempts:
             job.status = OutboxStatus.PENDING

@@ -1,5 +1,5 @@
 [Unit]
-Description=Restore the newest XploWhatsApp backup into a scratch database every week
+Description=Restore the newest XploChat backup into a scratch database every week
 
 [Timer]
 OnCalendar=Sun *-*-* 22:30:00 UTC

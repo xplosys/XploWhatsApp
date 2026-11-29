@@ -84,7 +84,7 @@ Tech Providers do not share a credit line. That is a Solution Partner step and i
 - Business-scoped AI only (no general-purpose assistant behaviour), with a path to a human.
 - No unofficial APIs, WhatsApp Web automation or scraping.
 
-## 7. Configure XploWhatsApp for a Meta app
+## 7. Configure XploChat for a Meta app
 
 Set these in `.env` (all are read at start-up; nothing is hard-coded):
 
@@ -112,4 +112,4 @@ docker compose exec api python -m app.cli connect-test-number <owner email> <Wha
 
 and paste the token when asked. It runs the same token, account and webhook-subscription checks as Embedded Signup, skips registration (test numbers come registered) and is refused outside development. The API Setup token lasts about 24 hours; run the command again with a fresh one when it expires.
 
-Endpoints XploWhatsApp calls: `GET /oauth/access_token`, `GET /debug_token`, `GET /{waba_id}`, `GET /{waba_id}/phone_numbers`, `POST|GET|DELETE /{waba_id}/subscribed_apps`, `POST /{phone_number_id}/register`, `POST /{phone_number_id}/messages`, `GET /{waba_id}/message_templates`.
+Endpoints XploChat calls: `GET /oauth/access_token`, `GET /debug_token`, `GET /{waba_id}`, `GET /{waba_id}/phone_numbers`, `POST|GET|DELETE /{waba_id}/subscribed_apps`, `POST /{phone_number_id}/register`, `POST /{phone_number_id}/messages`, `GET /{waba_id}/message_templates`.

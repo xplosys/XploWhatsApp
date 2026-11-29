@@ -257,7 +257,7 @@ async def build_export(export_id: uuid.UUID, tenant_id: uuid.UUID) -> str:
                 counts["team_members"] = await _write_members(session, archive, tenant_id)
             archive.writestr(
                 "README.txt",
-                "XploWhatsApp data export\n\n"
+                "XploChat data export\n\n"
                 f"Business: {tenant_id}\nCreated: {utcnow().isoformat()}\n\n"
                 "Each .jsonl file holds one table, one JSON object per line. Secrets (API keys, "
                 "WhatsApp access tokens) and search indexes are not included.\n\n"
@@ -309,7 +309,7 @@ async def _email_export_ready(session: AsyncSession, user_id: uuid.UUID, expires
     link = f"{get_settings().frontend_base_url.rstrip('/')}/settings/privacy"
     email = OutgoingEmail(
         to=user.email,
-        subject="Your XploWhatsApp data export is ready",
+        subject="Your XploChat data export is ready",
         text=(
             "The export of your business data is ready to download.\n\n"
             f"Download it from Privacy and data: {link}\n\n"

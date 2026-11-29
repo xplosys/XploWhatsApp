@@ -1,7 +1,7 @@
-# Deploying XploWhatsApp on Ubuntu
+# Deploying XploChat on Ubuntu
 
 This guide takes one Ubuntu 24.04 server from nothing to a running, monitored, backed-up
-XploWhatsApp. After that, every merge to `main` deploys itself.
+XploChat. After that, every merge to `main` deploys itself.
 
 The whole stack runs from `docker-compose.prod.yml` on that one server:
 
@@ -154,7 +154,7 @@ stolen server or a leaked bucket exposes nothing. Make the key on your own compu
 on the server:
 
 ```bash
-gpg --quick-generate-key "XploWhatsApp backups <ops@xplowhatsapp.com>" rsa4096 encr never
+gpg --quick-generate-key "XploChat backups <ops@xplowhatsapp.com>" rsa4096 encr never
 gpg --armor --export ops@xplowhatsapp.com > backup-public-key.asc
 gpg --armor --export-secret-keys ops@xplowhatsapp.com > backup-private-key.asc
 ```
@@ -343,14 +343,14 @@ ssh -L 3001:127.0.0.1:3001 -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093 deploy@
 
 Two dashboards are provisioned:
 
-- **XploWhatsApp: app** shows:
+- **XploChat: app** shows:
   - requests;
   - error rate;
   - latency by route;
   - queue depth;
   - WhatsApp sends;
   - AI replies and provider calls.
-- **XploWhatsApp: server** shows:
+- **XploChat: server** shows:
   - CPU, memory and disk;
   - the last backup;
   - Postgres connections and size;

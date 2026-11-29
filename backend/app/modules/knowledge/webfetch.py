@@ -20,7 +20,7 @@ import httpx
 from app.core.config import get_settings
 from app.modules.knowledge.models import FileType
 
-USER_AGENT = "XploWhatsApp-KnowledgeFetcher/1.0 (+https://xplowhatsapp.com)"
+USER_AGENT = "XploChat-KnowledgeFetcher/1.0 (+https://xplowhatsapp.com)"
 ALLOWED_TYPES = {"text/html": FileType.HTML, "text/plain": FileType.TXT, "application/pdf": FileType.PDF}
 
 _transport_override: httpx.AsyncBaseTransport | None = None

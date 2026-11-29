@@ -202,7 +202,7 @@ async def download_export(export_id: uuid.UUID, ctx: Owner, meta: Meta) -> Downl
         target_id=export.id,
     )
     stamp = (export.completed_at or export.created_at).strftime("%Y-%m-%d")
-    return DownloadOut(url=await s3.download_url(export.object_key, f"xplowhatsapp-export-{stamp}.zip"))
+    return DownloadOut(url=await s3.download_url(export.object_key, f"xplochat-export-{stamp}.zip"))
 
 
 # ---------------------------------------------------------------------- business deletion
@@ -247,9 +247,9 @@ async def _email_owners_deleted(ctx: TenantContext, purge_after: datetime) -> No
     for to in await recipients(ctx.session, ctx.tenant_id):
         email = OutgoingEmail(
             to=to,
-            subject=f"{name} was deleted from XploWhatsApp",
+            subject=f"{name} was deleted from XploChat",
             text=(
-                f"{ctx.user.full_name} deleted {name} on XploWhatsApp. Nobody can sign in to it any more, "
+                f"{ctx.user.full_name} deleted {name} on XploChat. Nobody can sign in to it any more, "
                 "and the WhatsApp assistant has stopped replying.\n\n"
                 f"Its data will be permanently removed on {purge_after:%d %B %Y}. Until then, "
                 "XploSys support can restore it if this was a mistake. Tax invoices are kept as the "

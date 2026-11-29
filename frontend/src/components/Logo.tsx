@@ -12,7 +12,7 @@ export function Logo({
   return (
     <span className={`inline-flex items-center gap-3 ${className}`}>
       <span className={`text-[1.35em] font-medium tracking-[-0.03em] ${onDark ? "text-white" : "text-ink"}`}>
-        <span className={grad}>X</span>plo<span className={grad}>W</span>hatsApp
+        <span className={grad}>X</span>plo<span className={grad}>C</span>hat
       </span>
       {tagline && (
         <span

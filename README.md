@@ -1,4 +1,4 @@
-# XploWhatsApp
+# XploChat
 
 AI-powered WhatsApp customer engagement and automation platform by XploSys. Multi-tenant SaaS built on the official Meta WhatsApp Cloud API.
 

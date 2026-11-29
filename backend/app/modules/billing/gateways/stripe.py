@@ -132,7 +132,7 @@ class Stripe(PaymentGateway):
 
     async def create_price(self, plan: SubscriptionPlan, price: PlanPrice) -> tuple[str, str | None]:
         product = await self._call(
-            "POST", "/products", {"name": f"XploWhatsApp {plan.name}", "metadata": {"plan_code": plan.code}}
+            "POST", "/products", {"name": f"XploChat {plan.name}", "metadata": {"plan_code": plan.code}}
         )
         recurring = {"interval": price.interval}
         base = await self._call(

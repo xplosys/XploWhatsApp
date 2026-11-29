@@ -7,7 +7,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <ThemeToggle className="absolute top-4 right-4" />
       <Logo className="mb-8 text-xl" tagline onDark />
       <div className="w-full max-w-md rounded-card border border-line bg-surface p-8 shadow-card">{children}</div>
-      <p className="mt-8 text-xs text-[#8f99b8]">XploWhatsApp is a product of XploSys · Exploring simple and ideal solutions</p>
+      <p className="mt-8 text-xs text-[#8f99b8]">XploChat is a product of XploSys · Exploring simple and ideal solutions</p>
     </main>
   );
 }

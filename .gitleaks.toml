@@ -4,7 +4,7 @@
 # - a "secret" that is only an ALL_CAPS variable name: an empty KEY= line in
 #   .env.example, where the generic rule reads the next line (NAME=short default)
 #   as the value.
-title = "XploWhatsApp"
+title = "XploChat"
 
 [extend]
 useDefault = true

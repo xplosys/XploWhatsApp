@@ -1,5 +1,5 @@
 [Unit]
-Description=XploWhatsApp nightly backup (database dump and off-site copy)
+Description=XploChat nightly backup (database dump and off-site copy)
 Requires=docker.service
 After=docker.service
 

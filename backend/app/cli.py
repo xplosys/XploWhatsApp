@@ -14,7 +14,7 @@ from app.core.security.crypto import generate_kek
 from app.core.security.jwt import generate_private_key_pem
 from app.core.security.passwords import hash_password, validate_password_strength
 
-cli = typer.Typer(help="XploWhatsApp operations", no_args_is_help=True)
+cli = typer.Typer(help="XploChat operations", no_args_is_help=True)
 
 # Plan limits are data. Prices and paid plans are configured in Phase 7.
 DEFAULT_PLANS = [

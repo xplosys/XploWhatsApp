@@ -198,7 +198,7 @@ export default function WhatsAppPage() {
             {account.status === "needs_reconnect" && (
               <div className="mb-4">
                 <Alert tone="error">
-                  Meta no longer accepts XploWhatsApp&apos;s access to this account, so messages are paused.
+                  Meta no longer accepts XploChat&apos;s access to this account, so messages are paused.
                   {canManage && config.enabled && (
                     <span className="ml-2">
                       <Button variant="secondary" className="py-1" onClick={connect} loading={busy === "connect"}>

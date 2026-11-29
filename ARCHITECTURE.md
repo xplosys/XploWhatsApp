@@ -1,6 +1,6 @@
-# XploWhatsApp — System Architecture
+# XploChat — System Architecture
 
-**Product:** XploWhatsApp, a product of Xplosys
+**Product:** XploChat, a product of Xplosys
 **Document status:** v0.2. Approved 2026-11-12; Phase 1 implemented.
 **Last updated:** 2026-11-12
 
@@ -12,7 +12,7 @@ This document covers the "First Task" (section 24 of the master brief): requirem
 
 ### 1.1 What the product is
 
-XploWhatsApp is a self-service, multi-tenant SaaS product. A business signs up, connects its own WhatsApp Business number through Meta Embedded Signup, configures an AI assistant scoped to its own business, uploads its knowledge, and the platform answers inbound customer messages automatically. Human agents can take over at any time. Xplosys does not need to be involved in onboarding.
+XploChat is a self-service, multi-tenant SaaS product. A business signs up, connects its own WhatsApp Business number through Meta Embedded Signup, configures an AI assistant scoped to its own business, uploads its knowledge, and the platform answers inbound customer messages automatically. Human agents can take over at any time. Xplosys does not need to be involved in onboarding.
 
 ### 1.2 Functional areas (each maps to a backend module)
 
@@ -50,7 +50,7 @@ XploWhatsApp is a self-service, multi-tenant SaaS product. A business signs up, 
 
 These are not silent simplifications. Each is a real constraint, with the compliant alternative adopted.
 
-1. **Meta bans general-purpose AI chatbots on the WhatsApp Business Platform (effective 15 January 2026).** Bots where the AI itself is the product (ChatGPT-style assistants) are not allowed. Bots that serve a business's own customers for that business's purposes are allowed. *Decision:* every assistant is scoped to its tenant's business. The system prompt template, a scope classifier in `AIResponseValidator`, and the fallback/handover path refuse off-topic, open-ended requests. Marketing copy and onboarding terms must position XploWhatsApp as a customer-service tool, not an AI chatbot service. This needs a legal read of the current WhatsApp Business Solution Terms before launch.
+1. **Meta bans general-purpose AI chatbots on the WhatsApp Business Platform (effective 15 January 2026).** Bots where the AI itself is the product (ChatGPT-style assistants) are not allowed. Bots that serve a business's own customers for that business's purposes are allowed. *Decision:* every assistant is scoped to its tenant's business. The system prompt template, a scope classifier in `AIResponseValidator`, and the fallback/handover path refuse off-topic, open-ended requests. Marketing copy and onboarding terms must position XploChat as a customer-service tool, not an AI chatbot service. This needs a legal read of the current WhatsApp Business Solution Terms before launch.
 2. **Embedded Signup has moved to v4/v5.** v2 and v3 were deprecated on 15 October 2026. v5 was introduced on 20 October 2026. We build against the current Meta docs (v4 configuration via Facebook Login for Business with products selected in the configuration, `extras: { setup: {} }`; evaluate v5 at Phase 2 start). The Graph API version is a config value (`META_GRAPH_API_VERSION`, currently `v25.0` in Meta examples), never hard-coded.
 3. **Who pays Meta.** As a **Tech Provider**, Xplosys does not pay Meta for its customers' messages: each business adds its own payment method in WhatsApp Manager. Only a **Solution Partner** (BSP) shares a credit line and re-bills. *Decision:* launch as a Tech Provider. WhatsApp costs are tracked and estimated per tenant for display and analytics, but are not invoiced by Xplosys. The billing model keeps a `cost_source` field so we can switch to re-billing if Xplosys later becomes a Solution Partner.
 4. **DeepSeek has no embeddings API.** It can be a chat provider but not an embedding provider. Embeddings come from OpenAI or Gemini.

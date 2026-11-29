@@ -19,7 +19,7 @@ x-backend-env: &backend-env
   ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:-}
   ENCRYPTION_ACTIVE_KEY_VERSION: ${ENCRYPTION_ACTIVE_KEY_VERSION:-v1}
   EMAIL_BACKEND: ${EMAIL_BACKEND:-smtp}
-  EMAIL_FROM: ${EMAIL_FROM:-XploWhatsApp <no-reply@xplowhatsapp.com>}
+  EMAIL_FROM: ${EMAIL_FROM:-XploChat <no-reply@xplowhatsapp.com>}
   SMTP_HOST: ${SMTP_HOST:-mailpit}
   SMTP_PORT: ${SMTP_PORT:-1025}
   SMTP_USERNAME: ${SMTP_USERNAME:-}

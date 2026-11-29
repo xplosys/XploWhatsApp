@@ -1,6 +1,6 @@
 # Security
 
-How XploWhatsApp protects businesses, their customers and XploSys: the threat model, the controls in place, the runbooks for rotating keys and handling incidents, the pen-test checklist, and the personal data tools for India's DPDP Act and the GDPR.
+How XploChat protects businesses, their customers and XploSys: the threat model, the controls in place, the runbooks for rotating keys and handling incidents, the pen-test checklist, and the personal data tools for India's DPDP Act and the GDPR.
 
 Report a vulnerability to security@xplosys.com. Please don't open a public issue.
 
