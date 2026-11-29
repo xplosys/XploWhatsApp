@@ -72,6 +72,86 @@
   --xp-grid: rgba(148, 163, 184, 0.14);
 }
 
+/*
+ * Dark themes from the Appearance menu (components/ThemeToggle.tsx). Indigo is
+ * the default dark look above; each other theme re-tints the canvas, surfaces,
+ * brand and gradients. Status colors and chart series stay the same everywhere.
+ */
+[data-theme="dark"][data-palette="violet"] {
+  --xp-bg: #0b0816;
+  --xp-surface: #151027;
+  --xp-surface-2: #1b1531;
+  --xp-line: rgba(167, 139, 250, 0.18);
+  --xp-brand: #c4b5fd;
+  --xp-brand-2: #a78bfa;
+  --xp-chip: rgba(167, 139, 250, 0.16);
+  --xp-chip-ink: #ddd6fe;
+  --xp-ring: rgba(196, 181, 253, 0.45);
+  --xp-grad: linear-gradient(135deg, #5b21b6 0%, #7c3aed 55%, #a855f7 100%);
+  --xp-grad-text: linear-gradient(90deg, #c4b5fd 0%, #d8b4fe 50%, #f0abfc 100%);
+  --xp-shadow-brand: 0 10px 24px -10px rgba(124, 58, 237, 0.6);
+}
+
+[data-theme="dark"][data-palette="orchid"] {
+  --xp-bg: #10071a;
+  --xp-surface: #1b0f27;
+  --xp-surface-2: #22132f;
+  --xp-line: rgba(232, 121, 249, 0.17);
+  --xp-brand: #f0abfc;
+  --xp-brand-2: #e879f9;
+  --xp-chip: rgba(232, 121, 249, 0.15);
+  --xp-chip-ink: #f5d0fe;
+  --xp-ring: rgba(240, 171, 252, 0.45);
+  --xp-grad: linear-gradient(135deg, #86198f 0%, #a21caf 50%, #c026d3 100%);
+  --xp-grad-text: linear-gradient(90deg, #f0abfc 0%, #f5d0fe 50%, #c4b5fd 100%);
+  --xp-shadow-brand: 0 10px 24px -10px rgba(192, 38, 211, 0.55);
+}
+
+[data-theme="dark"][data-palette="ocean"] {
+  --xp-bg: #04111a;
+  --xp-surface: #0a1c27;
+  --xp-surface-2: #0e2430;
+  --xp-line: rgba(34, 211, 238, 0.16);
+  --xp-brand: #67e8f9;
+  --xp-brand-2: #22d3ee;
+  --xp-chip: rgba(34, 211, 238, 0.14);
+  --xp-chip-ink: #a5f3fc;
+  --xp-ring: rgba(103, 232, 249, 0.45);
+  --xp-grad: linear-gradient(135deg, #0e7490 0%, #0891b2 55%, #0d9488 100%);
+  --xp-grad-text: linear-gradient(90deg, #67e8f9 0%, #a5f3fc 50%, #5eead4 100%);
+  --xp-shadow-brand: 0 10px 24px -10px rgba(8, 145, 178, 0.55);
+}
+
+[data-theme="dark"][data-palette="ember"] {
+  --xp-bg: #14070b;
+  --xp-surface: #1f0e14;
+  --xp-surface-2: #27121a;
+  --xp-line: rgba(251, 113, 133, 0.17);
+  --xp-brand: #fda4af;
+  --xp-brand-2: #fb7185;
+  --xp-chip: rgba(251, 113, 133, 0.14);
+  --xp-chip-ink: #fecdd3;
+  --xp-ring: rgba(253, 164, 175, 0.45);
+  --xp-grad: linear-gradient(135deg, #9f1239 0%, #be123c 55%, #e11d48 100%);
+  --xp-grad-text: linear-gradient(90deg, #fda4af 0%, #fecdd3 50%, #fdba74 100%);
+  --xp-shadow-brand: 0 10px 24px -10px rgba(225, 29, 72, 0.5);
+}
+
+[data-theme="dark"][data-palette="emerald"] {
+  --xp-bg: #03120d;
+  --xp-surface: #091c15;
+  --xp-surface-2: #0d241b;
+  --xp-line: rgba(52, 211, 153, 0.16);
+  --xp-brand: #6ee7b7;
+  --xp-brand-2: #34d399;
+  --xp-chip: rgba(52, 211, 153, 0.14);
+  --xp-chip-ink: #a7f3d0;
+  --xp-ring: rgba(110, 231, 183, 0.45);
+  --xp-grad: linear-gradient(135deg, #065f46 0%, #047857 55%, #059669 100%);
+  --xp-grad-text: linear-gradient(90deg, #6ee7b7 0%, #a7f3d0 50%, #67e8f9 100%);
+  --xp-shadow-brand: 0 10px 24px -10px rgba(5, 150, 105, 0.55);
+}
+
 @theme inline {
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
