@@ -17,7 +17,13 @@ enable_site() {
         echo "xplo: no certificate for $domain yet; serving HTTP only (see docs/DEPLOYMENT_UBUNTU.md)"
     fi
 }
-enable_site 10-app.https.conf "${APP_DOMAIN:-}"
+if [ "${BEHIND_TLS_PROXY:-false}" = "true" ]; then
+    # Another proxy terminates TLS for APP_DOMAIN and forwards plain HTTP here.
+    cp "$src/15-app.proxied.conf" "$dst/"
+    echo "xplo: serving ${APP_DOMAIN:-} over HTTP behind a TLS proxy"
+else
+    enable_site 10-app.https.conf "${APP_DOMAIN:-}"
+fi
 enable_site 20-files.https.conf "${FILES_DOMAIN:-}"
 # Pick up renewed certificates (certbot renews in its own container).
 ( while :; do sleep 6h; nginx -s reload; done ) &

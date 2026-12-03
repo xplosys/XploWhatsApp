@@ -212,6 +212,37 @@ Open `https://app.xplowhatsapp.com`, register the first account, and check:
 Then set the Meta webhook URL (docs/META_INTEGRATION.md) and the Razorpay and Stripe
 webhook URLs (docs/BILLING.md) to this domain.
 
+## Sharing a server with another stack
+
+If the server already runs another app whose reverse proxy (Caddy, Traefik, another
+Nginx) owns ports 80 and 443, XploChat can sit behind it. XploChat still gets its own
+Postgres, Redis, workers, volumes and Nginx; only the edge proxy is shared, and it
+handles the certificate. This is how `chat.xplosys.tech` runs next to XploVoice.
+
+1. Find the Docker network the edge proxy is attached to:
+   `docker inspect <proxy container> --format '{{json .NetworkSettings.Networks}}'`.
+2. Add to `.env`:
+   ```
+   COMPOSE_FILE=docker-compose.prod.yml:deploy/docker-compose.shared-host.yml
+   EDGE_NETWORK=<that network>
+   COOKIE_SECURE=true
+   ```
+   `deploy.sh` and `backup.sh` use `COMPOSE_FILE` when it is set. Leave `monitoring` out
+   of `COMPOSE_PROFILES` on a small server; if you keep it, Grafana, Prometheus and
+   Alertmanager move to loopback ports 3011, 9190 and 9193.
+3. Skip the certbot steps in section 6. Nginx serves `APP_DOMAIN` over plain HTTP on the
+   edge network as `xplochat-nginx`, takes the client address from `X-Forwarded-For`
+   (private networks only) and keeps the security headers and rate limits.
+4. Point the edge proxy at it. For Caddy:
+   ```
+   chat.xplosys.tech {
+       reverse_proxy xplochat-nginx:80
+   }
+   ```
+   then reload Caddy (`docker exec <caddy> caddy reload --config /etc/caddy/Caddyfile`).
+   If the other stack's Caddyfile lives in its own repository, add the block there too,
+   or its next deploy removes it.
+
 ## 7. Deploys from GitHub
 
 Every push to `main` runs `.github/workflows/release.yml`:

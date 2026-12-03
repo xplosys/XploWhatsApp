@@ -6,7 +6,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 tag="${1:?usage: deploy.sh <image tag, e.g. the git commit>}"
-compose() { docker compose -f docker-compose.prod.yml --env-file .env "$@"; }
+# COMPOSE_FILE in .env (for example to add deploy/docker-compose.shared-host.yml) wins.
+compose() {
+    if grep -qE '^COMPOSE_FILE=.+' .env; then docker compose --env-file .env "$@"
+    else docker compose -f docker-compose.prod.yml --env-file .env "$@"; fi
+}
 previous=$(grep -E '^IMAGE_TAG=' .env | cut -d= -f2- || true)
 
 set_tag() {

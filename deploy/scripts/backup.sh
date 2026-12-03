@@ -6,7 +6,11 @@
 #   backup.sh restore <file>    replace the live database with <file> (stops the app meanwhile)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-compose() { docker compose -f docker-compose.prod.yml --env-file .env "$@"; }
+# COMPOSE_FILE in .env (for example to add deploy/docker-compose.shared-host.yml) wins.
+compose() {
+    if grep -qE '^COMPOSE_FILE=.+' .env; then docker compose --env-file .env "$@"
+    else docker compose -f docker-compose.prod.yml --env-file .env "$@"; fi
+}
 
 case "${1:-}" in
   nightly)

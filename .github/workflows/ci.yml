@@ -175,6 +175,8 @@ jobs:
           cp .env.example .env
           IMAGE_TAG=ci APP_DOMAIN=app.example.com GRAFANA_ADMIN_PASSWORD=x \
             docker compose -f docker-compose.prod.yml --profile monitoring --profile ops --profile storage config --quiet
+          IMAGE_TAG=ci APP_DOMAIN=app.example.com GRAFANA_ADMIN_PASSWORD=x EDGE_NETWORK=edge \
+            docker compose -f docker-compose.prod.yml -f deploy/docker-compose.shared-host.yml --profile monitoring config --quiet
       - name: Nginx configuration
         run: deploy/scripts/test-nginx.sh
       - name: Shell scripts
