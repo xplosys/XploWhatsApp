@@ -1,0 +1,37 @@
+# Runs XploChat on a server where another stack's reverse proxy (for example Caddy)
+# already owns ports 80 and 443 and handles TLS. XploChat keeps its own database,
+# Redis, workers and Nginx; only the edge proxy is shared.
+#
+# Enable it in .env (docs/DEPLOYMENT_UBUNTU.md, "Sharing a server"):
+#   COMPOSE_FILE=docker-compose.prod.yml:deploy/docker-compose.shared-host.yml
+#   EDGE_NETWORK=<the Docker network the edge proxy is attached to>
+# Then point the edge proxy at http://xplochat-nginx:80 for APP_DOMAIN.
+services:
+  nginx:
+    ports: !reset []
+    environment:
+      BEHIND_TLS_PROXY: "true"
+    networks:
+      internal: {}
+      edge:
+        aliases: [xplochat-nginx]
+
+  # The edge proxy issues and renews the certificate.
+  certbot:
+    profiles: ["disabled"]
+
+  # Keep loopback ports clear of the other stack's monitoring.
+  prometheus:
+    ports: !override
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9190}:9090"
+  alertmanager:
+    ports: !override
+      - "127.0.0.1:${ALERTMANAGER_HOST_PORT:-9193}:9093"
+  grafana:
+    ports: !override
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3011}:3000"
+
+networks:
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:?set EDGE_NETWORK to the edge proxy's Docker network}
