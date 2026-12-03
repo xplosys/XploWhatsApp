@@ -1,0 +1,35 @@
+# Overlay for a server that already runs another reverse proxy on ports 80 and 443 (for
+# example XploVoice's Caddy on the shared xplosys.tech VPS):
+#
+#   docker compose -p xplochat -f docker-compose.prod.yml -f docker-compose.behind-proxy.yml \
+#     --env-file .env up -d
+#
+# XploChat keeps its own containers, Postgres database and volumes (Compose project
+# "xplochat"). Its Nginx publishes no ports and serves HTTP only; it joins the front
+# proxy's Docker network (FRONT_PROXY_NETWORK) under the alias "xplochat", so the front
+# proxy forwards the app's domain to it, e.g. in a Caddyfile:
+#
+#   chat.xplosys.tech {
+#       reverse_proxy xplochat:80
+#   }
+#
+# The front proxy obtains the TLS certificate, so Certbot is switched off.
+services:
+  nginx:
+    ports: !reset []
+    volumes: !override
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/templates-behind-proxy:/etc/nginx/templates:ro
+      - ./deploy/nginx/40-xplo-sites.sh:/docker-entrypoint.d/40-xplo-sites.sh:ro
+    networks:
+      internal: {}
+      front:
+        aliases: [xplochat]
+
+  certbot:
+    profiles: ["disabled"]
+
+networks:
+  front:
+    name: ${FRONT_PROXY_NETWORK:?set FRONT_PROXY_NETWORK to the front proxy's Docker network}
+    external: true
