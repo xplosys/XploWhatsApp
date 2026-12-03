@@ -226,7 +226,11 @@ handles the certificate. This is how `chat.xplosys.tech` runs next to XploVoice.
    COMPOSE_FILE=docker-compose.prod.yml:deploy/docker-compose.shared-host.yml
    EDGE_NETWORK=<that network>
    COOKIE_SECURE=true
+   COMPOSE_PROFILES=storage
+   S3_ENDPOINT_URL=http://seaweedfs:8333
+   S3_PUBLIC_ENDPOINT_URL=https://<files domain behind the edge proxy>
    ```
+   Without `storage` and `S3_ENDPOINT_URL`, knowledge-file uploads are skipped.
    `deploy.sh` and `backup.sh` use `COMPOSE_FILE` when it is set. Leave `monitoring` out
    of `COMPOSE_PROFILES` on a small server; if you keep it, Grafana, Prometheus and
    Alertmanager move to loopback ports 3011, 9190 and 9193.
