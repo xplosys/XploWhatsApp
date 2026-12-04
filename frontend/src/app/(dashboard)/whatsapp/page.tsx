@@ -113,6 +113,9 @@ export default function WhatsAppPage() {
           phone_number_id: outcome.info.phone_number_id ?? null,
           business_id: outcome.info.business_id ?? null,
           event: outcome.info.event,
+          // The page the popup ran from. The server retries the exchange with it only
+          // if Meta says the code is tied to a redirect address.
+          redirect_uri: window.location.origin + window.location.pathname,
         },
       });
       setNotice("WhatsApp connected. Add a payment method in WhatsApp Manager if you have not yet.");

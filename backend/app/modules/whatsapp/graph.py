@@ -26,6 +26,10 @@ TRANSIENT_CODES = {1, 2, 131000, 131016, 133004}
 OUTSIDE_WINDOW_CODE = 131047
 RECIPIENT_UNAVAILABLE_CODE = 131026
 PAYMENT_ERROR_CODES = {131042}
+# OAuth code exchange (error code 100) subcodes
+CODE_EXPIRED_SUBCODE = 36007
+REDIRECT_MISMATCH_SUBCODE = 36008
+CODE_USED_SUBCODE = 36009
 
 
 @dataclass
@@ -165,12 +169,17 @@ class GraphClient:
 
     # ---- Onboarding ----------------------------------------------------------
 
-    async def exchange_code(self, code: str) -> str:
-        """Exchange the Embedded Signup code for a business integration system user token."""
+    async def exchange_code(self, code: str, redirect_uri: str | None = None) -> str:
+        """Exchange the Embedded Signup code for a business integration system user token.
+
+        Codes from the JS SDK popup are normally exchanged without a redirect_uri. When
+        the SDK falls back to a full-page redirect, Meta binds the code to that page and
+        the exchange must name it (see service.exchange_signup_code)."""
         app_id, secret = self._require_app_credentials()
-        data = await self._request(
-            "GET", "/oauth/access_token", params={"client_id": app_id, "client_secret": secret, "code": code}
-        )
+        params = {"client_id": app_id, "client_secret": secret, "code": code}
+        if redirect_uri is not None:
+            params["redirect_uri"] = redirect_uri
+        data = await self._request("GET", "/oauth/access_token", params=params)
         token = data.get("access_token")
         if not token:
             raise GraphError("Meta did not return an access token.")
