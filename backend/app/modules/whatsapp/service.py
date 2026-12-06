@@ -471,8 +471,11 @@ async def _attach_account(
             number.status = NumberStatus.PENDING
     await session.flush()
 
-    if data.phone_number_id:
-        number = await number_by_phone_number_id(session, tenant_id, data.phone_number_id)
+    # The full-page sign-up does not say which number was chosen. When the account has
+    # exactly one number, that is the one; otherwise the business picks it later.
+    phone_id = data.phone_number_id or (next(iter(by_id)) if len(by_id) == 1 else None)
+    if phone_id:
+        number = await number_by_phone_number_id(session, tenant_id, phone_id)
         assert number is not None
         number.is_coexistence = coexistence
         if register:
