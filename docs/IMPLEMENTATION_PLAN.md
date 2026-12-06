@@ -1,4 +1,4 @@
-# XploWhatsApp — phased implementation plan
+# XploChat — phased implementation plan
 
 Each phase ends with: list of files, decisions explained, install/config instructions, tests run with results, what is complete, what remains, and **your approval before the next phase starts**.
 
