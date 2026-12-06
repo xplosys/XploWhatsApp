@@ -9,11 +9,16 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SelectField, TextField } from "@/components/ui/Field";
 import { PageLoader } from "@/components/ui/Spinner";
-import { api, ApiError, errorMessage } from "@/lib/api/client";
+import { api, errorMessage } from "@/lib/api/client";
 import type { MessageTemplate, SignupConfig, WhatsAppAccount, WhatsAppNumber } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { formatDateTime } from "@/lib/locale";
-import { launchEmbeddedSignup, loadFacebookSdk } from "@/lib/meta/embeddedSignup";
+import {
+  clearSignupReturn,
+  readSignupReturn,
+  signupRedirectUri,
+  startEmbeddedSignup,
+} from "@/lib/meta/embeddedSignup";
 import { placeholderCount, templateFields } from "@/lib/whatsapp/templates";
 
 const STATUS_TONE = {
@@ -69,9 +74,38 @@ export default function WhatsAppPage() {
       .catch((err) => setError(errorMessage(err)));
   }, [fetchAll]);
 
-  // Load Meta's SDK early so the popup can open straight from the click.
+  // Meta sends the browser back here after sign-up. Finish the connection with the code.
   useEffect(() => {
-    if (config?.enabled && canManage) loadFacebookSdk(config).catch(() => undefined);
+    if (!config?.enabled || !canManage) return;
+    const ret = readSignupReturn();
+    if (ret.kind === "none") return;
+    let active = true;
+    (async () => {
+      setBusy("connect");
+      setError(null);
+      setNotice(null);
+      try {
+        if (ret.kind === "failed") {
+          setError(ret.message);
+          return;
+        }
+        await api("/whatsapp/onboarding/complete", {
+          method: "POST",
+          body: { session_id: ret.sessionId, code: ret.code, redirect_uri: signupRedirectUri() },
+        });
+        if (active) setNotice("WhatsApp connected. Add a payment method in WhatsApp Manager if you have not yet.");
+        apply(await fetchAll());
+      } catch (err) {
+        if (active) setError(errorMessage(err));
+      } finally {
+        clearSignupReturn();
+        if (active) setBusy(null);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config, canManage]);
 
   async function run(key: string, fn: () => Promise<unknown>, success?: string) {
@@ -95,34 +129,11 @@ export default function WhatsAppPage() {
     setError(null);
     setNotice(null);
     try {
-      const fb = await loadFacebookSdk(config);
-      // Open the popup first (user gesture), create our session in parallel.
-      const sessionPromise = api<{ session_id: string }>("/whatsapp/onboarding/sessions", { method: "POST" });
-      const outcome = await launchEmbeddedSignup(fb, config);
-      const session = await sessionPromise;
-      if (outcome.kind === "cancelled") {
-        setError(outcome.error ?? "WhatsApp sign-up was closed before it finished.");
-        return;
-      }
-      await api("/whatsapp/onboarding/complete", {
-        method: "POST",
-        body: {
-          session_id: session.session_id,
-          code: outcome.code,
-          waba_id: outcome.info.waba_id ?? null,
-          phone_number_id: outcome.info.phone_number_id ?? null,
-          business_id: outcome.info.business_id ?? null,
-          event: outcome.info.event,
-          // The page the popup ran from. The server retries the exchange with it only
-          // if Meta says the code is tied to a redirect address.
-          redirect_uri: window.location.origin + window.location.pathname,
-        },
-      });
-      setNotice("WhatsApp connected. Add a payment method in WhatsApp Manager if you have not yet.");
-      apply(await fetchAll());
+      const session = await api<{ session_id: string }>("/whatsapp/onboarding/sessions", { method: "POST" });
+      // Leaves this page for Meta's sign-up. Meta returns here with the result.
+      startEmbeddedSignup(config, session.session_id);
     } catch (err) {
-      setError(err instanceof Error && !(err instanceof ApiError) ? err.message : errorMessage(err));
-    } finally {
+      setError(errorMessage(err));
       setBusy(null);
     }
   }
