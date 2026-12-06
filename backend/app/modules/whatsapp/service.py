@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 import structlog
 from sqlalchemy import select, text, update
@@ -288,27 +288,19 @@ def _own_origins() -> set[str]:
     return out
 
 
-def redirect_uri_candidates(page_url: str | None) -> list[str]:
-    """redirect_uri values worth retrying after Meta says the code is bound to one.
+SIGNUP_REDIRECT_PATH = "/whatsapp"
 
-    When the JS SDK cannot finish the popup handshake (for example while the domain
-    is missing from the app's JS SDK settings, or on some mobile browsers) it falls
-    back to a full-page redirect to the page it was opened from. Meta then binds the
-    code to that URL and rejects an exchange that leaves redirect_uri out (100/36008).
-    Only URLs on our own frontend are tried, never anything else the browser sends."""
-    if not page_url:
-        return []
-    parts = urlsplit(page_url)
+
+def signup_redirect_uri_allowed(uri: str) -> bool:
+    """Only the sign-up page on our own frontend may be named as redirect_uri."""
+    parts = urlsplit(uri)
     origin = f"{parts.scheme}://{parts.netloc}".lower()
-    if origin not in _own_origins():
-        return []
-    page = urlunsplit((parts.scheme, parts.netloc, parts.path or "/", "", ""))
-    candidates = [page, f"{origin}/"]
-    if page.endswith("/") and len(page) > len(origin) + 1:
-        candidates.insert(1, page.rstrip("/"))
-    elif not page.endswith("/"):
-        candidates.insert(1, f"{page}/")
-    return list(dict.fromkeys(candidates))
+    return (
+        origin in _own_origins()
+        and parts.path == SIGNUP_REDIRECT_PATH
+        and not parts.query
+        and not parts.fragment
+    )
 
 
 def _code_exchange_error(exc: GraphError) -> MetaUnavailable:
@@ -333,27 +325,18 @@ def _code_exchange_error(exc: GraphError) -> MetaUnavailable:
     return meta_error(exc, message)
 
 
-async def exchange_signup_code(graph: GraphClient, code: str, page_url: str | None) -> str:
-    """Exchange the code the way Meta's docs show (no redirect_uri). Only if Meta says
-    the code is bound to a redirect_uri, retry with the page the sign-up ran on. A
-    mismatched exchange does not use up the code, so the retry can still succeed."""
+async def exchange_signup_code(graph: GraphClient, code: str, redirect_uri: str | None) -> str:
+    """Exchange the sign-up code. The browser opens Meta's sign-up page with one fixed
+    redirect address and comes back to it, so the exchange names that same address.
+    Meta binds the code to that address, and a different one is rejected (100/36008)."""
+    if redirect_uri is not None and not signup_redirect_uri_allowed(redirect_uri):
+        raise ValidationFailed(
+            "The sign-up address is not one this server accepts.", code="redirect_uri_invalid"
+        )
     try:
-        return await graph.exchange_code(code)
+        return await graph.exchange_code(code, redirect_uri=redirect_uri)
     except GraphError as exc:
-        if exc.subcode != REDIRECT_MISMATCH_SUBCODE:
-            raise _code_exchange_error(exc) from exc
-        last = exc
-    for uri in redirect_uri_candidates(page_url):
-        try:
-            token = await graph.exchange_code(code, redirect_uri=uri)
-        except GraphError as exc:
-            if exc.subcode != REDIRECT_MISMATCH_SUBCODE:
-                raise _code_exchange_error(exc) from exc
-            last = exc
-            continue
-        log.info("whatsapp_code_exchanged_with_redirect_uri", redirect_uri=uri)
-        return token
-    raise _code_exchange_error(last) from last
+        raise _code_exchange_error(exc) from exc
 
 
 async def complete_onboarding(

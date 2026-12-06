@@ -172,9 +172,8 @@ class GraphClient:
     async def exchange_code(self, code: str, redirect_uri: str | None = None) -> str:
         """Exchange the Embedded Signup code for a business integration system user token.
 
-        Codes from the JS SDK popup are normally exchanged without a redirect_uri. When
-        the SDK falls back to a full-page redirect, Meta binds the code to that page and
-        the exchange must name it (see service.exchange_signup_code)."""
+        The full-page sign-up returns the code to a fixed redirect address, and Meta
+        needs the exchange to name that same address (see service.exchange_signup_code)."""
         app_id, secret = self._require_app_credentials()
         params = {"client_id": app_id, "client_secret": secret, "code": code}
         if redirect_uri is not None:
