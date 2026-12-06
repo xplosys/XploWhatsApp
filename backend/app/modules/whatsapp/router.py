@@ -154,6 +154,7 @@ async def complete_onboarding(body: OnboardingComplete, ctx: Manager, meta: Meta
                 phone_number_id=body.phone_number_id,
                 business_id=body.business_id,
                 event=body.event,
+                redirect_uri=body.redirect_uri,
             ),
             graph,
         )

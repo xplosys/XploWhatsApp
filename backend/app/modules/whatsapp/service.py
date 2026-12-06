@@ -7,6 +7,7 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 
 import structlog
 from sqlalchemy import select, text, update
@@ -15,7 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.errors import AppError, Conflict, NotFound, ValidationFailed
 from app.core.security import crypto
-from app.modules.whatsapp.graph import GraphClient, GraphError, TokenInfo
+from app.modules.whatsapp.graph import (
+    CODE_EXPIRED_SUBCODE,
+    CODE_USED_SUBCODE,
+    REDIRECT_MISMATCH_SUBCODE,
+    GraphClient,
+    GraphError,
+    TokenInfo,
+)
 from app.modules.whatsapp.models import (
     AccountHealth,
     AccountStatus,
@@ -199,6 +207,7 @@ class OnboardingInput:
     phone_number_id: str | None
     business_id: str | None
     event: str | None
+    redirect_uri: str | None = None
 
 
 def generate_pin() -> str:
@@ -268,6 +277,85 @@ async def _verify_token(graph: GraphClient, token: str) -> TokenInfo:
     return info
 
 
+def _own_origins() -> set[str]:
+    settings = get_settings()
+    origins = {settings.frontend_base_url, *settings.cors_allowed_origins}
+    out = set()
+    for o in origins:
+        parts = urlsplit(o)
+        if parts.scheme in ("http", "https") and parts.netloc:
+            out.add(f"{parts.scheme}://{parts.netloc}".lower())
+    return out
+
+
+def redirect_uri_candidates(page_url: str | None) -> list[str]:
+    """redirect_uri values worth retrying after Meta says the code is bound to one.
+
+    When the JS SDK cannot finish the popup handshake (for example while the domain
+    is missing from the app's JS SDK settings, or on some mobile browsers) it falls
+    back to a full-page redirect to the page it was opened from. Meta then binds the
+    code to that URL and rejects an exchange that leaves redirect_uri out (100/36008).
+    Only URLs on our own frontend are tried, never anything else the browser sends."""
+    if not page_url:
+        return []
+    parts = urlsplit(page_url)
+    origin = f"{parts.scheme}://{parts.netloc}".lower()
+    if origin not in _own_origins():
+        return []
+    page = urlunsplit((parts.scheme, parts.netloc, parts.path or "/", "", ""))
+    candidates = [page, f"{origin}/"]
+    if page.endswith("/") and len(page) > len(origin) + 1:
+        candidates.insert(1, page.rstrip("/"))
+    elif not page.endswith("/"):
+        candidates.insert(1, f"{page}/")
+    return list(dict.fromkeys(candidates))
+
+
+def _code_exchange_error(exc: GraphError) -> MetaUnavailable:
+    """Say which of Meta's reasons it was: each one needs a different fix."""
+    if exc.subcode == CODE_EXPIRED_SUBCODE:
+        message = (
+            "The sign-up code from Meta expired before it reached us (it lasts about 30 seconds). "
+            "Please try again."
+        )
+    elif exc.subcode == CODE_USED_SUBCODE:
+        message = "This sign-up code was already used. Please start the connection again."
+    elif exc.subcode == REDIRECT_MISMATCH_SUBCODE:
+        message = (
+            "Meta tied the sign-up code to a different web address. Check that this site's address "
+            "is listed under Valid OAuth Redirect URIs and Allowed Domains for the JavaScript SDK "
+            "in the Meta app's Facebook Login for Business settings, then try again."
+        )
+    else:
+        message = "Meta did not accept the sign-up code. Please try again."
+    if exc.message and exc.subcode not in (CODE_EXPIRED_SUBCODE, CODE_USED_SUBCODE):
+        message = f"{message} (Meta said: {exc.message[:200]})"
+    return meta_error(exc, message)
+
+
+async def exchange_signup_code(graph: GraphClient, code: str, page_url: str | None) -> str:
+    """Exchange the code the way Meta's docs show (no redirect_uri). Only if Meta says
+    the code is bound to a redirect_uri, retry with the page the sign-up ran on. A
+    mismatched exchange does not use up the code, so the retry can still succeed."""
+    try:
+        return await graph.exchange_code(code)
+    except GraphError as exc:
+        if exc.subcode != REDIRECT_MISMATCH_SUBCODE:
+            raise _code_exchange_error(exc) from exc
+        last = exc
+    for uri in redirect_uri_candidates(page_url):
+        try:
+            token = await graph.exchange_code(code, redirect_uri=uri)
+        except GraphError as exc:
+            if exc.subcode != REDIRECT_MISMATCH_SUBCODE:
+                raise _code_exchange_error(exc) from exc
+            last = exc
+            continue
+        log.info("whatsapp_code_exchanged_with_redirect_uri", redirect_uri=uri)
+        return token
+    raise _code_exchange_error(last) from last
+
+
 async def complete_onboarding(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -279,12 +367,7 @@ async def complete_onboarding(
     re-verified against Graph API with the token Meta issued for this business."""
     if data.waba_id:
         await _check_ownership(session, tenant_id, data.waba_id, data.phone_number_id)
-    try:
-        token = await graph.exchange_code(data.code)
-    except GraphError as exc:
-        raise meta_error(
-            exc, "Meta did not accept the sign-up code. It expires after about 30 seconds; please try again."
-        ) from exc
+    token = await exchange_signup_code(graph, data.code, data.redirect_uri)
     info = await _verify_token(graph, token)
     if not data.waba_id:
         # The browser did not get Meta's session-info message (it can be lost or late).
