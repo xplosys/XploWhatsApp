@@ -242,16 +242,29 @@ async def test_same_waba_cannot_join_two_workspaces(
 
 async def test_onboarding_without_number_and_coexistence(register: RegisterFn, meta: FakeMeta) -> None:
     owner = await register("owner@sunrisedental.in")
+    # Two numbers on the account: sign-up does not say which one, so none is chosen.
+    meta.phone_numbers.append(
+        {**meta.phone_numbers[0], "id": "106540352242923", "display_phone_number": "+91 98765 43211"}
+    )
     account = await connect(owner, phone_number_id=None)
     assert account["health"] == "warning"
     assert {i["code"] for i in account["health_issues"]} >= {"no_phone_number"}
-    assert account["numbers"][0]["status"] == "pending"
+    assert {n["status"] for n in account["numbers"]} == {"pending"}
 
     # Later the business finishes with a WhatsApp Business app number (coexistence).
     account = await connect(owner, event="FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING")
-    number = account["numbers"][0]
-    assert number["status"] == "connected" and number["is_coexistence"] is True
+    connected_numbers = [n for n in account["numbers"] if n["status"] == "connected"]
+    assert len(connected_numbers) == 1 and connected_numbers[0]["is_coexistence"] is True
     assert PHONE_NUMBER_ID not in meta.registered  # never re-registered
+
+
+async def test_single_number_is_used_when_sign_up_does_not_name_one(
+    register: RegisterFn, meta: FakeMeta
+) -> None:
+    owner = await register("owner@sunrisedental.in")
+    account = await connect(owner, phone_number_id=None)
+    assert account["numbers"][0]["status"] == "connected"
+    assert account["health"] == "ok"
 
 
 async def test_agents_cannot_manage_whatsapp(
