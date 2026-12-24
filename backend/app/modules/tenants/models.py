@@ -58,7 +58,8 @@ class Tenant(UUIDPrimaryKeyMixin, TimestampMixin, TenantScopedMixin, Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Security and privacy settings (Phase 8).
     require_mfa: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
-    message_retention_days: Mapped[int | None] = mapped_column(Integer)
+    # Messages older than this are deleted by the retention sweep. NULL keeps them.
+    message_retention_days: Mapped[int | None] = mapped_column(Integer, default=30, server_default="30")
     # Set when the owner deletes the business: data is purged after this date unless restored.
     purge_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

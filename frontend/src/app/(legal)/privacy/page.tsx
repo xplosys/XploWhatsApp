@@ -85,10 +85,9 @@ export default function PrivacyPage() {
       </ul>
       <p>
         We do not sell personal data and do not use it for advertising. We do
-        not use conversations to train AI models ourselves. [TO CONFIRM: whether
-        the Gemini and Groq accounts are paid plans. On a free plan a provider
-        may use submitted data to improve its services, and this sentence must
-        then say so.]
+        not use conversations to train AI models ourselves. Our AI providers
+        currently serve XploChat on their free plans, under which a provider may
+        use the data sent to it to improve its own services.
       </p>
 
       <h2>Who we share it with</h2>
@@ -115,10 +114,9 @@ export default function PrivacyPage() {
       <h2>How long we keep it</h2>
       <ul>
         <li>
-          A business can have its messages deleted automatically after a period
-          it chooses, from 30 days to 10 years. [TO CONFIRM: XploChat currently
-          keeps messages until the business sets a period or deletes them; a
-          30-day default needs a code change first]
+          Messages are deleted automatically after 30 days. A business can
+          choose a longer period, up to 2 years, or keep its messages while its
+          account exists.
         </li>
         <li>Raw WhatsApp webhook records are deleted after 30 days.</li>
         <li>
