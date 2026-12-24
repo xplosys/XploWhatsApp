@@ -750,3 +750,159 @@ async def test_test_number_can_be_connected_with_a_token_in_development(
     monkeypatch.setattr(get_settings(), "environment", Environment.PRODUCTION)
     with pytest.raises(ValidationFailed):
         await _connect_test_number("owner@lotusphysio.in", WABA_ID, PHONE_NUMBER_ID, BUSINESS_TOKEN)
+
+
+# ---- WhatsApp Business app numbers (coexistence) -------------------------------------
+
+
+async def test_business_app_number_is_detected_without_session_event(
+    register: RegisterFn, meta: FakeMeta
+) -> None:
+    """The full-page sign-up sends no session event. A Business app number must still
+    be recognised, never sent to /register, and its contacts and history requested."""
+    meta.on_business_app = True
+    owner = await register("owner@sunrisedental.in")
+    account = await connect(owner, event="")
+    number = account["numbers"][0]
+    assert number["status"] == "connected" and number["is_coexistence"] is True
+    assert PHONE_NUMBER_ID not in meta.registered
+    assert meta.syncs == ["smb_app_state_sync", "history"]
+    assert not any(i["code"].startswith("business_app_sync") for i in account["health_issues"])
+
+    # Reconnecting asks again; Meta refuses a second import, which is only information.
+    account = await connect(owner, event="")
+    issues = {i["code"]: i for i in account["health_issues"]}
+    assert issues["business_app_sync_history"]["level"] == "info"
+    assert account["numbers"][0]["status"] == "connected"
+
+
+async def test_cloud_api_number_is_still_registered(register: RegisterFn, meta: FakeMeta) -> None:
+    owner = await register("owner@sunrisedental.in")
+    account = await connect(owner, event="")
+    assert account["numbers"][0]["is_coexistence"] is False
+    assert PHONE_NUMBER_ID in meta.registered and meta.syncs == []
+
+
+def _echo(text_body: str, *, wamid: str, to: str = "919812345678", ts: int | None = None) -> dict[str, Any]:
+    return envelope(
+        "smb_message_echoes",
+        {
+            "messaging_product": "whatsapp",
+            "metadata": {"display_phone_number": "919876543210", "phone_number_id": PHONE_NUMBER_ID},
+            "message_echoes": [
+                {
+                    "from": "919876543210",
+                    "to": to,
+                    "id": wamid,
+                    "timestamp": str(ts or int(time.time())),
+                    "type": "text",
+                    "text": {"body": text_body},
+                }
+            ],
+        },
+    )
+
+
+async def test_reply_from_business_app_shows_in_inbox_and_pauses_assistant(
+    connected: tuple[Actor, dict[str, Any]], client: httpx.AsyncClient
+) -> None:
+    owner, _ = connected
+    await deliver(client, inbound_text("Can I come at 5?"))
+    conv = (await owner.get(f"{API}/conversations")).json()["items"][0]
+    assert conv["ai_enabled"] is True and conv["unread_count"] == 1
+
+    r = await deliver(client, _echo("Yes, see you at 5.", wamid="wamid.ECHO1"))
+    assert r.status_code == 200
+    await deliver(client, _echo("Yes, see you at 5.", wamid="wamid.ECHO1"))  # redelivery
+    conv = (await owner.get(f"{API}/conversations")).json()["items"][0]
+    assert conv["ai_enabled"] is False and conv["needs_human"] is False
+    assert conv["unread_count"] == 0 and conv["handover"] is not None
+    msgs = (await owner.get(f"{API}/conversations/{conv['id']}/messages")).json()["items"]
+    assert [(m["direction"], m["body"]) for m in msgs] == [
+        ("inbound", "Can I come at 5?"),
+        ("outbound", "Yes, see you at 5."),
+    ]
+    # Delivery statuses for the app's message now attach to it instead of being ignored.
+    await deliver(client, status_update("wamid.ECHO1", "read"))
+    out = (await owner.get(f"{API}/conversations/{conv['id']}/messages")).json()["items"][-1]
+    assert out["status"] == "read"
+
+    # The owner hands the chat back to the assistant from the inbox, as for any takeover.
+    assert (await owner.post(f"{API}/conversations/{conv['id']}/release")).status_code == 200
+    assert (await owner.get(f"{API}/conversations")).json()["items"][0]["ai_enabled"] is True
+
+
+async def test_business_app_history_and_contacts_are_imported_quietly(
+    connected: tuple[Actor, dict[str, Any]], client: httpx.AsyncClient
+) -> None:
+    owner, _ = connected
+    old = int(time.time()) - 30 * 86400
+    history = envelope(
+        "history",
+        {
+            "messaging_product": "whatsapp",
+            "metadata": {"display_phone_number": "919876543210", "phone_number_id": PHONE_NUMBER_ID},
+            "history": [
+                {
+                    "metadata": {"phase": 0, "chunk_order": 1, "progress": 100},
+                    "threads": [
+                        {
+                            "id": "919800000001",
+                            "messages": [
+                                {
+                                    "from": "919800000001",
+                                    "id": "wamid.H1",
+                                    "timestamp": str(old),
+                                    "type": "text",
+                                    "text": {"body": "Is the clinic open on Sunday?"},
+                                    "history_context": {"status": "READ"},
+                                },
+                                {
+                                    "from": "919876543210",
+                                    "id": "wamid.H2",
+                                    "timestamp": str(old + 60),
+                                    "type": "text",
+                                    "text": {"body": "Yes, 10 to 2."},
+                                    "history_context": {"status": "DELIVERED"},
+                                },
+                            ],
+                        }
+                    ],
+                }
+            ],
+        },
+    )
+    await deliver(client, history)
+    await deliver(client, history)  # redelivery adds nothing
+    contacts = envelope(
+        "smb_app_state_sync",
+        {
+            "messaging_product": "whatsapp",
+            "metadata": {"display_phone_number": "919876543210", "phone_number_id": PHONE_NUMBER_ID},
+            "state_sync": [
+                {
+                    "type": "contact",
+                    "contact": {
+                        "full_name": "Rahul Verma",
+                        "first_name": "Rahul",
+                        "phone_number": "919800000001",
+                    },
+                    "action": "add",
+                    "metadata": {"timestamp": str(old)},
+                }
+            ],
+        },
+    )
+    await deliver(client, contacts)
+
+    convs = (await owner.get(f"{API}/conversations")).json()
+    assert convs["total"] == 1
+    conv = convs["items"][0]
+    assert conv["unread_count"] == 0 and conv["service_window_open"] is False
+    assert conv["contact"]["name"] == "Rahul Verma"
+    msgs = (await owner.get(f"{API}/conversations/{conv['id']}/messages")).json()["items"]
+    assert [(m["direction"], m["body"], m["status"]) for m in msgs] == [
+        ("inbound", "Is the clinic open on Sunday?", "read"),
+        ("outbound", "Yes, 10 to 2.", "delivered"),
+    ]
+    assert DISPATCHED == []  # nothing for the assistant to answer

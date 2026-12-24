@@ -31,6 +31,9 @@ class FakeMeta:
     templates: list[dict[str, Any]] = field(default_factory=list)
     subscribed: bool = False
     registered: dict[str, str] = field(default_factory=dict)
+    # Coexistence: the number is also on the WhatsApp Business app.
+    on_business_app: bool = False
+    syncs: list[str] = field(default_factory=list)
     sent: list[dict[str, Any]] = field(default_factory=list)
     requests: list[httpx.Request] = field(default_factory=list)
     # path regex -> (status, body) to force an error response
@@ -127,6 +130,25 @@ class FakeMeta:
             if after != "c1" and len(self.templates) > 1:
                 paging["next"] = "https://graph.facebook.com/next"
             return httpx.Response(200, json={"data": page, "paging": paging})
+        if path == f"/{PHONE_NUMBER_ID}" and method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "id": PHONE_NUMBER_ID,
+                    "is_on_biz_app": self.on_business_app,
+                    "platform_type": "CLOUD_API" if self.on_business_app else "NOT_APPLICABLE",
+                },
+            )
+        m = re.fullmatch(r"/(\d+)/smb_app_data", path)
+        if m and method == "POST":
+            body = json.loads(request.content)
+            assert body["messaging_product"] == "whatsapp"
+            if not self.on_business_app or body["sync_type"] in self.syncs:
+                return httpx.Response(
+                    400, json={"error": {"message": "Sync is not available for this number.", "code": 100}}
+                )
+            self.syncs.append(body["sync_type"])
+            return httpx.Response(200, json={"messaging_product": "whatsapp", "request_id": "req-1"})
         m = re.fullmatch(r"/(\d+)/register", path)
         if m and method == "POST":
             body = json.loads(request.content)
