@@ -1,8 +1,9 @@
 // Facts about the operator, kept in one place. Values marked TO CONFIRM must be checked
 // by XploSys (and ideally a lawyer) before these pages go live.
 export const LEGAL = {
-  operator: "[TO CONFIRM: XploSys legal entity name]",
-  address: "[TO CONFIRM: registered business address, India]",
+  operator: "Xplosys",
+  address:
+    "Katiya Tangar, Katiya Patra Road, Chano, Ranchi, Jharkhand 835214, India",
   email: "[TO CONFIRM: privacy contact email, e.g. privacy@xplosys.com]",
   grievanceOfficer:
     "[TO CONFIRM: grievance officer name and email (DPDP Act 2023)]",
