@@ -55,8 +55,9 @@ export default function TermsPage() {
 
       <h2>Plans and payment</h2>
       <p>
-        Fees, trials and limits are shown on the Billing page. [TO CONFIRM:
-        refund and cancellation terms]
+        Fees, trials and limits are shown on the Billing page. You can cancel
+        your subscription at any time; it stays active until the end of the
+        period you paid for. Fees already paid are not refunded.
       </p>
 
       <h2>Availability and liability</h2>
@@ -64,7 +65,7 @@ export default function TermsPage() {
         We work to keep XploChat available and secure but cannot promise it will
         be uninterrupted, and AI replies can be wrong. To the extent the law
         allows, our liability is limited to the fees you paid in the three
-        months before the claim. [TO CONFIRM with counsel]
+        months before the claim.
       </p>
 
       <h2>Ending the service</h2>
@@ -76,7 +77,8 @@ export default function TermsPage() {
       <h2>Contact</h2>
       <p>
         {LEGAL.operator}, {LEGAL.address}. Email: {LEGAL.email}. These terms are
-        governed by the laws of India. [TO CONFIRM: jurisdiction city]
+        governed by the laws of India, and the courts of Ranchi, Jharkhand have
+        jurisdiction.
       </p>
     </>
   );
