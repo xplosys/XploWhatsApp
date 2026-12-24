@@ -7,7 +7,7 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlsplit
 
 import structlog
 from sqlalchemy import select, text, update
@@ -288,27 +288,19 @@ def _own_origins() -> set[str]:
     return out
 
 
-def redirect_uri_candidates(page_url: str | None) -> list[str]:
-    """redirect_uri values worth retrying after Meta says the code is bound to one.
+SIGNUP_REDIRECT_PATH = "/whatsapp"
 
-    When the JS SDK cannot finish the popup handshake (for example while the domain
-    is missing from the app's JS SDK settings, or on some mobile browsers) it falls
-    back to a full-page redirect to the page it was opened from. Meta then binds the
-    code to that URL and rejects an exchange that leaves redirect_uri out (100/36008).
-    Only URLs on our own frontend are tried, never anything else the browser sends."""
-    if not page_url:
-        return []
-    parts = urlsplit(page_url)
+
+def signup_redirect_uri_allowed(uri: str) -> bool:
+    """Only the sign-up page on our own frontend may be named as redirect_uri."""
+    parts = urlsplit(uri)
     origin = f"{parts.scheme}://{parts.netloc}".lower()
-    if origin not in _own_origins():
-        return []
-    page = urlunsplit((parts.scheme, parts.netloc, parts.path or "/", "", ""))
-    candidates = [page, f"{origin}/"]
-    if page.endswith("/") and len(page) > len(origin) + 1:
-        candidates.insert(1, page.rstrip("/"))
-    elif not page.endswith("/"):
-        candidates.insert(1, f"{page}/")
-    return list(dict.fromkeys(candidates))
+    return (
+        origin in _own_origins()
+        and parts.path == SIGNUP_REDIRECT_PATH
+        and not parts.query
+        and not parts.fragment
+    )
 
 
 def _code_exchange_error(exc: GraphError) -> MetaUnavailable:
@@ -333,27 +325,18 @@ def _code_exchange_error(exc: GraphError) -> MetaUnavailable:
     return meta_error(exc, message)
 
 
-async def exchange_signup_code(graph: GraphClient, code: str, page_url: str | None) -> str:
-    """Exchange the code the way Meta's docs show (no redirect_uri). Only if Meta says
-    the code is bound to a redirect_uri, retry with the page the sign-up ran on. A
-    mismatched exchange does not use up the code, so the retry can still succeed."""
+async def exchange_signup_code(graph: GraphClient, code: str, redirect_uri: str | None) -> str:
+    """Exchange the sign-up code. The browser opens Meta's sign-up page with one fixed
+    redirect address and comes back to it, so the exchange names that same address.
+    Meta binds the code to that address, and a different one is rejected (100/36008)."""
+    if redirect_uri is not None and not signup_redirect_uri_allowed(redirect_uri):
+        raise ValidationFailed(
+            "The sign-up address is not one this server accepts.", code="redirect_uri_invalid"
+        )
     try:
-        return await graph.exchange_code(code)
+        return await graph.exchange_code(code, redirect_uri=redirect_uri)
     except GraphError as exc:
-        if exc.subcode != REDIRECT_MISMATCH_SUBCODE:
-            raise _code_exchange_error(exc) from exc
-        last = exc
-    for uri in redirect_uri_candidates(page_url):
-        try:
-            token = await graph.exchange_code(code, redirect_uri=uri)
-        except GraphError as exc:
-            if exc.subcode != REDIRECT_MISMATCH_SUBCODE:
-                raise _code_exchange_error(exc) from exc
-            last = exc
-            continue
-        log.info("whatsapp_code_exchanged_with_redirect_uri", redirect_uri=uri)
-        return token
-    raise _code_exchange_error(last) from last
+        raise _code_exchange_error(exc) from exc
 
 
 async def complete_onboarding(
@@ -398,12 +381,15 @@ async def connect_with_token(
     phone_number_id: str,
     *,
     register: bool,
+    review_test_number: bool = False,
 ) -> WhatsAppAccount:
     """Development only (`python -m app.cli connect-test-number`): link an account
     with a token from the App Dashboard instead of Embedded Signup, for example
     Meta's test number before business verification. Same checks as Embedded Signup
-    after the code exchange."""
-    if get_settings().is_production_like:
+    after the code exchange. The one production exception is `review_test_number`,
+    which only `connect-review-test-number` sets, after it has pinned Meta's own test
+    number and the reviewer's test business."""
+    if get_settings().is_production_like and not review_test_number:
         raise ValidationFailed("Only Embedded Signup can connect accounts outside development.")
     await _check_ownership(session, tenant_id, waba_id, phone_number_id)
     info = await _verify_token(graph, token)
@@ -488,10 +474,17 @@ async def _attach_account(
             number.status = NumberStatus.PENDING
     await session.flush()
 
-    if data.phone_number_id:
-        number = await number_by_phone_number_id(session, tenant_id, data.phone_number_id)
+    # The full-page sign-up does not say which number was chosen. When the account has
+    # exactly one number, that is the one; otherwise the business picks it later.
+    phone_id = data.phone_number_id or (next(iter(by_id)) if len(by_id) == 1 else None)
+    if phone_id:
+        number = await number_by_phone_number_id(session, tenant_id, phone_id)
         assert number is not None
+        if not coexistence and register:
+            coexistence = await _number_on_business_app(graph, token, phone_id)
         number.is_coexistence = coexistence
+        if coexistence:
+            await _request_business_app_sync(graph, account, number, token)
         if register:
             await _register_number(session, graph, account, number, token)
         else:
@@ -513,6 +506,40 @@ async def _attach_account(
         level="info",
     )
     return account
+
+
+async def _number_on_business_app(graph: GraphClient, token: str, phone_number_id: str) -> bool:
+    """The full-page sign-up returns no session event, so a WhatsApp Business app number
+    would look like a new number and be sent to /register. Ask Meta instead. If Meta
+    cannot say, treat it as a Cloud API number, as before."""
+    try:
+        return await graph.is_on_business_app(token, phone_number_id)
+    except GraphError as exc:
+        log.info("business_app_check_failed", phone_number_id=phone_number_id, code=exc.code)
+        return False
+
+
+BUSINESS_APP_SYNC_TYPES = ("smb_app_state_sync", "history")
+
+
+async def _request_business_app_sync(
+    graph: GraphClient, account: WhatsAppAccount, number: WhatsAppNumber, token: str
+) -> None:
+    """Ask Meta for the Business app's contacts and chat history. Meta allows each once,
+    within 24 hours of onboarding, so a reconnect that asks again gets an error: that is
+    recorded as information, not as a problem with the account."""
+    for sync_type in BUSINESS_APP_SYNC_TYPES:
+        try:
+            await graph.request_business_app_sync(token, number.phone_number_id, sync_type)
+        except GraphError as exc:
+            what = "chat history" if sync_type == "history" else "contacts"
+            add_health_issue(
+                account,
+                f"business_app_sync_{sync_type}",
+                f"Meta did not start the WhatsApp Business app {what} import: {exc.message}",
+                level="info",
+                details=exc.public(),
+            )
 
 
 async def _register_number(

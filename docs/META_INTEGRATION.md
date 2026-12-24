@@ -15,7 +15,7 @@ Primary sources:
 | Item | Current state | What we do |
 |---|---|---|
 | Graph API version | `v25.0` is current | `META_GRAPH_API_VERSION`, default `v25.0` |
-| Embedded Signup | v2 and v3 deprecated 15 Oct 2026 (served as v4). v5 introduced 20 Oct 2026 and turns WhatsApp Business app onboarding (coexistence) on by default | `META_EMBEDDED_SIGNUP_VERSION`, default `v4`. Setting `v5` passes `extras.version`. Coexistence numbers are recorded and not re-registered |
+| Embedded Signup | v2 and v3 deprecated 15 Oct 2026 (served as v4). v5 introduced 20 Oct 2026 and turns WhatsApp Business app onboarding (coexistence) on by default | `META_EMBEDDED_SIGNUP_VERSION`, default `v4`. Setting `v5` passes `extras.version` and is needed to connect a WhatsApp Business app number. Coexistence numbers are detected through Graph (`is_on_biz_app`), never re-registered, and their contacts and chat history are requested once (see section 7) |
 | ESU v4 configuration | Products (Cloud API, Marketing Messages, Click-to-WhatsApp Ads, Conversions API) are selected in the Facebook Login for Business configuration. `extras` is `{ setup: {} }` | Products chosen in Meta App Dashboard; frontend passes only `config_id` |
 | ESU completion | Users may finish with a verified number, an unverified number, or no number | Onboarding must handle a missing `phone_number_id` and let the tenant add a number later |
 | Exchangeable code | Returned in `authResponse.code`, roughly 30 second lifetime | Frontend posts it to the backend immediately; backend exchanges at once |
@@ -98,7 +98,7 @@ Set these in `.env` (all are read at start-up; nothing is hard-coded):
 
 Then in the App Dashboard:
 
-1. WhatsApp → Configuration → Webhook: callback URL `https://<your API host>/api/v1/webhooks/whatsapp`, the verify token above, and subscribe to `messages`, `account_update`, `message_template_status_update`, `template_category_update` and `phone_number_quality_update`. Meta needs a public HTTPS URL; for local testing use a tunnel to port 8000.
+1. WhatsApp → Configuration → Webhook: callback URL `https://<your API host>/api/v1/webhooks/whatsapp`, the verify token above, and subscribe to `messages`, `account_update`, `message_template_status_update`, `template_category_update`, `phone_number_quality_update`, and, for WhatsApp Business app numbers, `smb_message_echoes`, `history` and `smb_app_state_sync`. Meta needs a public HTTPS URL; for local testing use a tunnel to port 8000.
 2. Facebook Login for Business → Settings: add the app's domain to Allowed Domains for the JavaScript SDK and to Valid OAuth Redirect URIs (HTTPS only).
 3. Until App Review is approved, only people with a role on the app can complete Embedded Signup, and only Meta's test number and registered recipients work.
 
@@ -113,3 +113,35 @@ docker compose exec api python -m app.cli connect-test-number <owner email> <Wha
 and paste the token when asked. It runs the same token, account and webhook-subscription checks as Embedded Signup, skips registration (test numbers come registered) and is refused outside development. The API Setup token lasts about 24 hours; run the command again with a fresh one when it expires.
 
 Endpoints XploChat calls: `GET /oauth/access_token`, `GET /debug_token`, `GET /{waba_id}`, `GET /{waba_id}/phone_numbers`, `POST|GET|DELETE /{waba_id}/subscribed_apps`, `POST /{phone_number_id}/register`, `POST /{phone_number_id}/messages`, `GET /{waba_id}/message_templates`.
+
+## 7. WhatsApp Business app numbers (coexistence)
+
+A business can keep using the WhatsApp Business app on its number while XploChat answers
+through Cloud API. Requirements: Business app 2.24.17 or newer, the number not already in a
+business portfolio, Meta Business Suite inbox or on a Facebook Page, and
+`META_EMBEDDED_SIGNUP_VERSION=v5`. Source:
+https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users
+
+What XploChat does:
+
+- **Detection.** The full-page sign-up returns no session event, so after the code
+  exchange the backend reads `is_on_biz_app` on the number. A Business app number is
+  marked `is_coexistence` and is never sent to `/register` (that would take the number
+  away from the app).
+- **One-time import.** Right after connecting, the backend calls
+  `POST /{phone_number_id}/smb_app_data` with `sync_type` `smb_app_state_sync` (contacts)
+  and then `history` (chats the business agrees to share in the app). Meta allows each
+  once, within 24 hours; after that the business has to disconnect and onboard again.
+  A refusal is recorded as an information health issue.
+- **`history` webhook.** Imported as past messages: no unread counts, no assistant reply,
+  and a service window only if the last customer message really is under 24 hours old.
+  Error `2593109` means the business declined to share history.
+- **`smb_app_state_sync` webhook.** Saved contact names fill in contacts with no name.
+  Removals are not applied.
+- **`smb_message_echoes` webhook.** A reply typed in the Business app is stored as an
+  outbound agent message and the conversation is taken over by a person (assistant off),
+  exactly like a takeover in the inbox. The owner hands it back with **Release** in the
+  inbox. Messages sent from the app are free; Cloud API messages follow normal pricing.
+- Throughput on these numbers is fixed at 20 messages per second. Groups, disappearing and
+  view-once messages are not synced by Meta.
+

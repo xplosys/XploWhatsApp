@@ -87,31 +87,20 @@ export const fakes = {
 };
 
 /**
- * Stands in for Facebook's JavaScript SDK during Embedded Signup. The real SDK opens
- * Meta's popup; this one answers the way it does when a business finishes signup: the
- * WA_EMBEDDED_SIGNUP message with the chosen account and number, then the login code.
- * Everything after that (code exchange, number lookup, webhook subscription,
- * registration) is the product's real code talking to the fake Graph API.
+ * Stands in for Meta's sign-up page. The real page asks the business to log in and pick
+ * a WhatsApp account, then sends the browser back to the redirect address with a code
+ * and the state we sent. This answers the same way. Everything after that (code
+ * exchange, number lookup, webhook subscription, registration) is the product's real
+ * code talking to the fake Graph API.
  */
-export async function stubFacebookSdk(page: Page, ids: { waba_id: string; phone_number_id: string }) {
-  const sdk = `
-    window.FB = {
-      init: function () {},
-      login: function (callback) {
-        setTimeout(function () {
-          window.dispatchEvent(new MessageEvent("message", {
-            origin: "https://www.facebook.com",
-            data: JSON.stringify({ type: "WA_EMBEDDED_SIGNUP", event: "FINISH",
-              data: { waba_id: "${ids.waba_id}", phone_number_id: "${ids.phone_number_id}", business_id: "2729063490586005" } })
-          }));
-          callback({ authResponse: { code: "good-code" }, status: "connected" });
-        }, 200);
-      }
-    };
-    setTimeout(function () { window.fbAsyncInit && window.fbAsyncInit(); }, 0);`;
-  await page.route(/connect\.facebook\.net/, (route) =>
-    route.fulfill({ contentType: "application/javascript", body: sdk }),
-  );
+export async function stubMetaSignup(page: Page) {
+  await page.route(/facebook\.com\/[^/]+\/dialog\/oauth/, (route) => {
+    const sent = new URL(route.request().url());
+    const back = new URL(sent.searchParams.get("redirect_uri") ?? "");
+    back.searchParams.set("code", "good-code");
+    back.searchParams.set("state", sent.searchParams.get("state") ?? "");
+    return route.fulfill({ status: 302, headers: { location: back.toString() } });
+  });
 }
 
 /** Keeps runs independent of the internet: web fonts fall back to system fonts. */

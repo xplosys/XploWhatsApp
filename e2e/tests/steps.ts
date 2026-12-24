@@ -1,6 +1,6 @@
 /** Steps several journeys share, done through the UI as a business owner would. */
 import { expect, type Page } from "@playwright/test";
-import { blockThirdParty, fakes, stubFacebookSdk } from "./support";
+import { blockThirdParty, fakes, stubMetaSignup } from "./support";
 
 export type Owner = { name: string; business: string; email: string; password: string };
 
@@ -10,11 +10,11 @@ export function newOwner(business: string, name = "Meera Nair"): Owner {
   return { name, business, email: `owner${stamp}@${slug}.example.com`, password: `Clinic-Pass-${stamp}` };
 }
 
-/** Fresh fakes, a stubbed Facebook SDK, and a record of uncaught browser errors. */
+/** Fresh fakes, a stubbed Meta sign-up page, and a record of uncaught browser errors. */
 export async function preparePage(page: Page): Promise<string[]> {
-  const ids = await fakes.reset();
+  await fakes.reset();
   await blockThirdParty(page);
-  await stubFacebookSdk(page, ids);
+  await stubMetaSignup(page);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   return errors;
