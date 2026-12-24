@@ -215,6 +215,25 @@ class GraphClient:
         data = await self._request("GET", f"/{waba_id}/phone_numbers", token=token, params={"fields": fields})
         return list(data.get("data") or [])
 
+    async def is_on_business_app(self, token: str, phone_number_id: str) -> bool:
+        """Whether the number is also in use on the WhatsApp Business app (coexistence).
+        The full-page sign-up gets no session event, so this is how we find out."""
+        data = await self._request(
+            "GET", f"/{phone_number_id}", token=token, params={"fields": "is_on_biz_app,platform_type"}
+        )
+        return data.get("is_on_biz_app") is True
+
+    async def request_business_app_sync(self, token: str, phone_number_id: str, sync_type: str) -> None:
+        """Ask Meta to send a coexistence number's contacts (`smb_app_state_sync`) or
+        chat history (`history`) as webhooks. Each can be asked once, within 24 hours
+        of onboarding."""
+        await self._request(
+            "POST",
+            f"/{phone_number_id}/smb_app_data",
+            token=token,
+            json={"messaging_product": "whatsapp", "sync_type": sync_type},
+        )
+
     async def subscribe_app(self, token: str, waba_id: str) -> None:
         await self._request("POST", f"/{waba_id}/subscribed_apps", token=token)
 
