@@ -255,30 +255,35 @@ REVIEW_TEST_PHONE_NUMBER_ID = "1378877938650517"
 REVIEW_BUSINESS_NAME = "XploChat Review Test"
 
 
+async def review_owner_business(owner_email: str) -> str:
+    """Return the business name of the owner's single workspace, or raise BadParameter."""
+    from app.db.session import admin_transaction
+    from app.modules.auth.models import User
+    from app.modules.tenants.models import Tenant, TenantMembership, TenantRole
+
+    async with admin_transaction() as session:
+        user = await session.scalar(select(User).where(User.email == owner_email))
+        if user is None:
+            raise typer.BadParameter(f"No user {owner_email}.")
+        names = list(
+            await session.scalars(
+                select(Tenant.name)
+                .join(TenantMembership, TenantMembership.tenant_id == Tenant.id)
+                .where(TenantMembership.user_id == user.id, TenantMembership.role == TenantRole.OWNER)
+            )
+        )
+    if len(names) != 1:
+        raise typer.BadParameter(f"{owner_email} owns {len(names)} businesses; expected exactly one.")
+    return names[0]
+
+
 @cli.command("connect-review-test-number")
 def connect_review_test_number(owner_email: str) -> None:
     """Works on the live server: connect Meta's test number to the reviewer's test business,
     so Meta's App Review reviewer can send and receive messages. Only Meta's test number
     and only a business named "XploChat Review Test" are accepted. The token is typed
     at the prompt and never printed or logged."""
-    from app.db.session import admin_transaction
-    from app.modules.tenants.models import Tenant
-
-    async def _business_name() -> str | None:
-        from app.modules.auth.models import User
-        from app.modules.tenants.models import TenantMembership, TenantRole
-
-        async with admin_transaction() as session:
-            user = await session.scalar(select(User).where(User.email == owner_email))
-            if user is None:
-                return None
-            return await session.scalar(
-                select(Tenant.name)
-                .join(TenantMembership, TenantMembership.tenant_id == Tenant.id)
-                .where(TenantMembership.user_id == user.id, TenantMembership.role == TenantRole.OWNER)
-            )
-
-    if asyncio.run(_business_name()) != REVIEW_BUSINESS_NAME:
+    if asyncio.run(review_owner_business(owner_email)) != REVIEW_BUSINESS_NAME:
         raise typer.BadParameter(f'{owner_email} does not own a business named "{REVIEW_BUSINESS_NAME}".')
     token = getpass.getpass("Access token (from API Setup, never shown again): ").strip()
     if not token:

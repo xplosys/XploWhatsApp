@@ -10,6 +10,7 @@ from typing import Any
 
 import httpx
 import pytest
+import typer
 from sqlalchemy import select, text
 
 from app.db.session import app_transaction, drain_after_commit
@@ -906,3 +907,27 @@ async def test_business_app_history_and_contacts_are_imported_quietly(
         ("outbound", "Yes, 10 to 2.", "delivered"),
     ]
     assert DISPATCHED == []  # nothing for the assistant to answer
+
+
+async def test_review_command_only_accepts_the_review_business(register: RegisterFn) -> None:
+    """`connect-review-test-number` refuses any owner whose business is not the review
+    business, and the test ids it uses are Meta's built-in test number only."""
+    from app.cli import (
+        REVIEW_BUSINESS_NAME,
+        REVIEW_TEST_PHONE_NUMBER_ID,
+        REVIEW_TEST_WABA_ID,
+        review_owner_business,
+    )
+
+    assert REVIEW_TEST_WABA_ID == "972389562058196"
+    assert REVIEW_TEST_PHONE_NUMBER_ID == "1378877938650517"
+    assert REVIEW_BUSINESS_NAME == "XploChat Review Test"
+
+    await register("reviewer@example.com", "XploChat Review Test")
+    assert await review_owner_business("reviewer@example.com") == REVIEW_BUSINESS_NAME
+
+    await register("owner@lotusphysio.in", "Lotus Physiotherapy")
+    assert await review_owner_business("owner@lotusphysio.in") != REVIEW_BUSINESS_NAME
+
+    with pytest.raises(typer.BadParameter):
+        await review_owner_business("nobody@example.com")
