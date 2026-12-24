@@ -381,12 +381,15 @@ async def connect_with_token(
     phone_number_id: str,
     *,
     register: bool,
+    review_test_number: bool = False,
 ) -> WhatsAppAccount:
     """Development only (`python -m app.cli connect-test-number`): link an account
     with a token from the App Dashboard instead of Embedded Signup, for example
     Meta's test number before business verification. Same checks as Embedded Signup
-    after the code exchange."""
-    if get_settings().is_production_like:
+    after the code exchange. The one production exception is `review_test_number`,
+    which only `connect-review-test-number` sets, after it has pinned Meta's own test
+    number and the reviewer's test business."""
+    if get_settings().is_production_like and not review_test_number:
         raise ValidationFailed("Only Embedded Signup can connect accounts outside development.")
     await _check_ownership(session, tenant_id, waba_id, phone_number_id)
     info = await _verify_token(graph, token)
