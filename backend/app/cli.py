@@ -283,14 +283,19 @@ def connect_review_test_number(owner_email: str) -> None:
     so Meta's App Review reviewer can send and receive messages. Only Meta's test number
     and only a business named "XploChat Review Test" are accepted. The token is typed
     at the prompt and never printed or logged."""
-    if asyncio.run(review_owner_business(owner_email)) != REVIEW_BUSINESS_NAME:
-        raise typer.BadParameter(f'{owner_email} does not own a business named "{REVIEW_BUSINESS_NAME}".')
     token = getpass.getpass("Access token (from API Setup, never shown again): ").strip()
     if not token:
         raise typer.BadParameter("No token given.")
-    name = asyncio.run(
-        _connect_test_number(owner_email, REVIEW_TEST_WABA_ID, REVIEW_TEST_PHONE_NUMBER_ID, token)
-    )
+
+    async def _run() -> str:
+        # One event loop for both steps: the database engine is bound to the loop it first runs in.
+        if await review_owner_business(owner_email) != REVIEW_BUSINESS_NAME:
+            raise typer.BadParameter(f'{owner_email} does not own a business named "{REVIEW_BUSINESS_NAME}".')
+        return await _connect_test_number(
+            owner_email, REVIEW_TEST_WABA_ID, REVIEW_TEST_PHONE_NUMBER_ID, token
+        )
+
+    name = asyncio.run(_run())
     typer.echo(f"Connected {name}. The reviewer can now send and receive test messages.")
 
 
