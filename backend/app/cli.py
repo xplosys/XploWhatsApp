@@ -248,6 +248,47 @@ def connect_test_number(owner_email: str, waba_id: str, phone_number_id: str) ->
     typer.echo(f"Connected {name}. Automatic replies use it as soon as the assistant is on.")
 
 
+# Meta's built-in test number (App Dashboard -> WhatsApp -> API Setup). Only these ids are
+# accepted by connect-review-test-number, so it can never attach a real business number.
+REVIEW_TEST_WABA_ID = "972389562058196"
+REVIEW_TEST_PHONE_NUMBER_ID = "1378877938650517"
+REVIEW_BUSINESS_NAME = "XploChat Review Test"
+
+
+@cli.command("connect-review-test-number")
+def connect_review_test_number(owner_email: str) -> None:
+    """Works on the live server: connect Meta's test number to the reviewer's test business,
+    so Meta's App Review reviewer can send and receive messages. Only Meta's test number
+    and only a business named "XploChat Review Test" are accepted. The token is typed
+    at the prompt and never printed or logged."""
+    from app.db.session import admin_transaction
+    from app.modules.tenants.models import Tenant
+
+    async def _business_name() -> str | None:
+        from app.modules.auth.models import User
+        from app.modules.tenants.models import TenantMembership, TenantRole
+
+        async with admin_transaction() as session:
+            user = await session.scalar(select(User).where(User.email == owner_email))
+            if user is None:
+                return None
+            return await session.scalar(
+                select(Tenant.name)
+                .join(TenantMembership, TenantMembership.tenant_id == Tenant.id)
+                .where(TenantMembership.user_id == user.id, TenantMembership.role == TenantRole.OWNER)
+            )
+
+    if asyncio.run(_business_name()) != REVIEW_BUSINESS_NAME:
+        raise typer.BadParameter(f'{owner_email} does not own a business named "{REVIEW_BUSINESS_NAME}".')
+    token = getpass.getpass("Access token (from API Setup, never shown again): ").strip()
+    if not token:
+        raise typer.BadParameter("No token given.")
+    name = asyncio.run(
+        _connect_test_number(owner_email, REVIEW_TEST_WABA_ID, REVIEW_TEST_PHONE_NUMBER_ID, token)
+    )
+    typer.echo(f"Connected {name}. The reviewer can now send and receive test messages.")
+
+
 if __name__ == "__main__":
     cli()
 
