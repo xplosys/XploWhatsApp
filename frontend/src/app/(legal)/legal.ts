@@ -4,9 +4,8 @@ export const LEGAL = {
   operator: "Xplosys",
   address:
     "Katiya Tangar, Katiya Patra Road, Chano, Ranchi, Jharkhand 835214, India",
-  email: "[TO CONFIRM: privacy contact email, e.g. privacy@xplosys.com]",
-  grievanceOfficer:
-    "[TO CONFIRM: grievance officer name and email (DPDP Act 2023)]",
+  email: "hello@xplosys.com",
+  grievanceOfficer: "Abdul Quadir, salesforcelwc1982@gmail.com",
   updated: "24 December 2026",
   site: "https://chat.xplosys.tech",
 } as const;
