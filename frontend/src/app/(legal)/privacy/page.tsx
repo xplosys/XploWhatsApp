@@ -105,9 +105,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Service providers</strong> that host and run XploChat on our
-          behalf: [TO CONFIRM: hosting (e.g. Hostinger, server location), email
-          delivery, file storage, error monitoring, payment gateway (Razorpay
-          and/or Stripe)].
+          behalf: our hosting provider (Hostinger, with servers in India), our
+          email provider, and the payment gateway that processes subscription
+          payments.
         </li>
         <li>Authorities, where the law requires it.</li>
       </ul>
@@ -116,7 +116,7 @@ export default function PrivacyPage() {
       <ul>
         <li>
           Messages are kept for the period the business chooses in its settings
-          (30 days to 2 years). [TO CONFIRM: the default period]
+          (30 days to 2 years). The default is 30 days.
         </li>
         <li>Raw WhatsApp webhook records are deleted after 30 days.</li>
         <li>
