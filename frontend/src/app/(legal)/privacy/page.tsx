@@ -115,8 +115,10 @@ export default function PrivacyPage() {
       <h2>How long we keep it</h2>
       <ul>
         <li>
-          Messages are kept for the period the business chooses in its settings
-          (30 days to 2 years). The default is 30 days.
+          A business can have its messages deleted automatically after a period
+          it chooses, from 30 days to 10 years. [TO CONFIRM: XploChat currently
+          keeps messages until the business sets a period or deletes them; a
+          30-day default needs a code change first]
         </li>
         <li>Raw WhatsApp webhook records are deleted after 30 days.</li>
         <li>
