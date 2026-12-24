@@ -85,9 +85,10 @@ export default function PrivacyPage() {
       </ul>
       <p>
         We do not sell personal data and do not use it for advertising. We do
-        not use conversations to train AI models. [TO CONFIRM: that every AI
-        provider account in use is a paid API plan that does not train on API
-        data; free tiers may]
+        not use conversations to train AI models ourselves. [TO CONFIRM: whether
+        the Gemini and Groq accounts are paid plans. On a free plan a provider
+        may use submitted data to improve its services, and this sentence must
+        then say so.]
       </p>
 
       <h2>Who we share it with</h2>
@@ -97,11 +98,10 @@ export default function PrivacyPage() {
           messages through the WhatsApp Business Platform.
         </li>
         <li>
-          <strong>AI providers</strong> the business chooses (Google Gemini,
-          OpenAI or DeepSeek): the customer&apos;s message, recent conversation
-          history and relevant passages from the business&apos;s own documents,
-          only to write a reply. [TO CONFIRM: which providers are enabled in
-          production]
+          <strong>AI providers</strong> (currently Google Gemini and Groq): the
+          customer&apos;s message, recent conversation history and relevant
+          passages from the business&apos;s own documents, only to write a
+          reply.
         </li>
         <li>
           <strong>Service providers</strong> that host and run XploChat on our
