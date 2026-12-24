@@ -195,7 +195,9 @@ def generate_secrets() -> None:
     typer.echo("ENCRYPTION_ACTIVE_KEY_VERSION=v1")
 
 
-async def _connect_test_number(owner_email: str, waba_id: str, phone_number_id: str, token: str) -> str:
+async def _connect_test_number(
+    owner_email: str, waba_id: str, phone_number_id: str, token: str, *, review_test_number: bool = False
+) -> str:
     from app.db.session import admin_transaction, app_transaction
     from app.modules.audit.service import record
     from app.modules.auth.models import User
@@ -220,7 +222,15 @@ async def _connect_test_number(owner_email: str, waba_id: str, phone_number_id: 
 
     async with app_transaction(tenant_id, user_id) as session, GraphClient() as graph:
         account = await service.connect_with_token(
-            session, tenant_id, user_id, graph, token, waba_id, phone_number_id, register=False
+            session,
+            tenant_id,
+            user_id,
+            graph,
+            token,
+            waba_id,
+            phone_number_id,
+            register=False,
+            review_test_number=review_test_number,
         )
         await record(
             session,
@@ -283,15 +293,22 @@ def connect_review_test_number(owner_email: str) -> None:
     so Meta's App Review reviewer can send and receive messages. Only Meta's test number
     and only a business named "XploChat Review Test" are accepted. The token is typed
     at the prompt and never printed or logged."""
-    if asyncio.run(review_owner_business(owner_email)) != REVIEW_BUSINESS_NAME:
-        raise typer.BadParameter(f'{owner_email} does not own a business named "{REVIEW_BUSINESS_NAME}".')
     token = getpass.getpass("Access token (from API Setup, never shown again): ").strip()
     if not token:
         raise typer.BadParameter("No token given.")
-    name = asyncio.run(
-        _connect_test_number(owner_email, REVIEW_TEST_WABA_ID, REVIEW_TEST_PHONE_NUMBER_ID, token)
-    )
+    # One event loop for both steps: the database pool belongs to the loop that first used
+    # it, so a second asyncio.run() fails with "attached to a different loop".
+    name = asyncio.run(connect_review_test_number_async(owner_email, token))
     typer.echo(f"Connected {name}. The reviewer can now send and receive test messages.")
+
+
+async def connect_review_test_number_async(owner_email: str, token: str) -> str:
+    """Check the owner's business is the review business, then connect Meta's test number."""
+    if await review_owner_business(owner_email) != REVIEW_BUSINESS_NAME:
+        raise typer.BadParameter(f'{owner_email} does not own a business named "{REVIEW_BUSINESS_NAME}".')
+    return await _connect_test_number(
+        owner_email, REVIEW_TEST_WABA_ID, REVIEW_TEST_PHONE_NUMBER_ID, token, review_test_number=True
+    )
 
 
 if __name__ == "__main__":
