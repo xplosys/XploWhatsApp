@@ -220,7 +220,7 @@ async def test_provider_key_is_encrypted_write_only_and_testable(
     assert secret not in audit and '"key_changed": true' in audit
 
     listed = (await owner.get(f"{API}/ai/providers")).json()
-    assert [p["provider"] for p in listed] == ["gemini", "openai", "deepseek"]
+    assert [p["provider"] for p in listed] == ["gemini", "openai", "deepseek", "groq"]
     assert secret not in json.dumps(listed)
 
     ai.valid_keys = {secret}
