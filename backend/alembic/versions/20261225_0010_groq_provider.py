@@ -19,16 +19,16 @@ NEW = "provider IN ('gemini', 'openai', 'deepseek', 'groq')"
 
 
 def upgrade() -> None:
-    op.drop_constraint("ck_ai_models_provider_valid", "ai_models", type_="check")
-    op.create_check_constraint("ck_ai_models_provider_valid", "ai_models", NEW)
-    op.drop_constraint("ck_ai_provider_configs_provider_valid", "ai_provider_configs", type_="check")
-    op.create_check_constraint("ck_ai_provider_configs_provider_valid", "ai_provider_configs", NEW)
+    op.drop_constraint(op.f("ck_ai_models_provider_valid"), "ai_models", type_="check")
+    op.create_check_constraint(op.f("ck_ai_models_provider_valid"), "ai_models", NEW)
+    op.drop_constraint(op.f("ck_ai_provider_configs_provider_valid"), "ai_provider_configs", type_="check")
+    op.create_check_constraint(op.f("ck_ai_provider_configs_provider_valid"), "ai_provider_configs", NEW)
 
 
 def downgrade() -> None:
     op.execute("DELETE FROM ai_models WHERE provider = 'groq'")
     op.execute("DELETE FROM ai_provider_configs WHERE provider = 'groq'")
-    op.drop_constraint("ck_ai_provider_configs_provider_valid", "ai_provider_configs", type_="check")
-    op.create_check_constraint("ck_ai_provider_configs_provider_valid", "ai_provider_configs", OLD)
-    op.drop_constraint("ck_ai_models_provider_valid", "ai_models", type_="check")
-    op.create_check_constraint("ck_ai_models_provider_valid", "ai_models", OLD)
+    op.drop_constraint(op.f("ck_ai_provider_configs_provider_valid"), "ai_provider_configs", type_="check")
+    op.create_check_constraint(op.f("ck_ai_provider_configs_provider_valid"), "ai_provider_configs", OLD)
+    op.drop_constraint(op.f("ck_ai_models_provider_valid"), "ai_models", type_="check")
+    op.create_check_constraint(op.f("ck_ai_models_provider_valid"), "ai_models", OLD)
