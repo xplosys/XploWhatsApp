@@ -16,25 +16,21 @@ from app.core.config import get_settings
 from app.core.security import crypto
 from app.modules.ai.models import AIProviderConfig, KeySource, ProviderKey
 from app.modules.ai.providers.base import AIProvider, EmbeddingProvider
-from app.modules.ai.providers.deepseek import DeepSeekProvider
 from app.modules.ai.providers.gemini import GeminiProvider
 from app.modules.ai.providers.openai import OpenAIProvider
 from app.modules.billing.service import effective_plan
 
-ADAPTERS: dict[str, type[OpenAIProvider] | type[GeminiProvider] | type[DeepSeekProvider]] = {
+ADAPTERS: dict[str, type[OpenAIProvider] | type[GeminiProvider]] = {
     ProviderKey.OPENAI: OpenAIProvider,
     ProviderKey.GEMINI: GeminiProvider,
-    ProviderKey.DEEPSEEK: DeepSeekProvider,
 }
 
 PROVIDER_LABELS = {
     ProviderKey.GEMINI: "Google Gemini",
     ProviderKey.OPENAI: "OpenAI",
-    ProviderKey.DEEPSEEK: "DeepSeek",
 }
 
 
-# DeepSeek has no embeddings API.
 EMBEDDING_ADAPTERS: dict[str, type[OpenAIProvider] | type[GeminiProvider]] = {
     ProviderKey.OPENAI: OpenAIProvider,
     ProviderKey.GEMINI: GeminiProvider,
@@ -54,7 +50,6 @@ def platform_key(provider: str) -> str | None:
     secret = {
         ProviderKey.OPENAI: settings.openai_api_key,
         ProviderKey.GEMINI: settings.gemini_api_key,
-        ProviderKey.DEEPSEEK: settings.deepseek_api_key,
     }.get(ProviderKey(provider))
     return secret.get_secret_value() if secret else None
 

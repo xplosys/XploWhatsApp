@@ -40,7 +40,6 @@ The business chooses one embedding model (from the models XploSys has activated 
 |---|---|---|
 | OpenAI | `POST /v1/embeddings` | `dimensions: 1536`, up to 2,048 inputs per call |
 | Google Gemini | `POST /v1beta/models/{model}:batchEmbedContents` | `outputDimensionality: 1536`, task type `RETRIEVAL_DOCUMENT` for chunks and `RETRIEVAL_QUERY` for questions |
-| DeepSeek | none | DeepSeek has no embeddings API |
 
 Every vector is 1536 numbers; a model that returns another size fails the version. Every embedding call is recorded as an `ai_call` usage record (purposes `knowledge_index`, `knowledge_reindex`, `retrieval`, `preview`, `search_test`) with tokens and estimated cost from the catalogue price.
 
