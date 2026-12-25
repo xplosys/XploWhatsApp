@@ -1,4 +1,4 @@
-"""Fake Gemini, OpenAI and DeepSeek APIs answering in each provider's documented shape.
+"""Fake Gemini, OpenAI, DeepSeek and Groq APIs answering in each provider's documented shape.
 
 Queue answers per provider with `reply()`, `fail()` or `raw()`; with nothing queued a
 provider answers a polite generic reply. Every request is recorded."""
@@ -18,6 +18,7 @@ HOSTS = {
     "api.openai.com": "openai",
     "generativelanguage.googleapis.com": "gemini",
     "api.deepseek.com": "deepseek",
+    "api.groq.com": "groq",
 }
 
 DIMENSIONS = 1536
@@ -71,6 +72,7 @@ MODELS = {
     "openai": ["gpt-test-mini", "gpt-test", "text-embedding-test"],
     "gemini": ["gemini-test-flash", "gemini-test-pro"],
     "deepseek": ["deepseek-test-chat"],
+    "groq": ["groq-test-instant"],
 }
 
 
@@ -368,6 +370,37 @@ class FakeAI:
                 "model": body["model"],
                 "choices": [
                     {"index": 0, "message": {"role": "assistant", "content": value}, "finish_reason": "stop"}
+                ],
+                "usage": usage,
+            },
+        )
+
+    def _groq(self, body: dict[str, Any], kind: str, value: Any) -> httpx.Response:
+        assert body["response_format"] == {"type": "json_object"}
+        assert "json" in body["messages"][0]["content"].lower()
+        assert "max_completion_tokens" in body and "max_tokens" not in body
+        usage = {
+            "prompt_tokens": 800,
+            "completion_tokens": 40,
+            "total_tokens": 840,
+            "prompt_tokens_details": {"cached_tokens": 200},
+        }
+        finish, content = {
+            "blocked": ("content_filter", ""),
+            "cut_off": ("length", '{"reply": "Hel'),
+        }.get(kind, ("stop", value))
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-g1",
+                "object": "chat.completion",
+                "model": body["model"],
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": content},
+                        "finish_reason": finish,
+                    }
                 ],
                 "usage": usage,
             },

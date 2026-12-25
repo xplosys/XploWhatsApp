@@ -15,6 +15,7 @@ x-e2e-env: &e2e-env
   OPENAI_BASE_URL: http://fakes:9000/ai/openai
   GEMINI_BASE_URL: http://fakes:9000/ai/gemini
   DEEPSEEK_BASE_URL: http://fakes:9000/ai/deepseek
+  GROQ_BASE_URL: http://fakes:9000/ai/groq
   GEMINI_API_KEY: e2e-platform-gemini-key
   AI_REPLY_DEBOUNCE_SECONDS: "1"
   # Every test browser and load-test client comes from one address.

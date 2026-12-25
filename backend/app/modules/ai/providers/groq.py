@@ -1,9 +1,8 @@
 """Groq through its OpenAI-compatible Chat Completions endpoint.
 
-Groq serves open-weight models on its own hardware. Its JSON mode is
-`response_format: json_object`, the same as DeepSeek's, so the orchestrator's prompt
-describes the JSON shape and the validator checks it. Groq reports no cached-token
-count, so cached input tokens are always 0.
+Groq offers JSON mode (`response_format: json_object`) and, like DeepSeek, expects the
+word "json" in the prompt; the orchestrator's system prompt describes the JSON shape,
+and the validator checks it. Groq has no embeddings API.
 """
 
 from __future__ import annotations
@@ -17,12 +16,13 @@ from app.modules.ai.providers.base import (
     GenerateRequest,
     GenerateResult,
     ModelInfo,
+    ProviderContentBlocked,
+    ProviderIncomplete,
     Usage,
     http_client,
     merge_turns,
     send,
 )
-from app.modules.ai.providers.deepseek import parse_response as _parse_chat_completion
 
 
 class GroqProvider:
@@ -56,15 +56,37 @@ class GroqProvider:
     async def list_models(self) -> list[ModelInfo]:
         async with self._client() as client:
             data = await send(client, "GET", "/models")
-        return [ModelInfo(model_id=str(m["id"])) for m in data.get("data") or [] if m.get("id")]
+        return [
+            ModelInfo(model_id=str(m["id"]))
+            for m in data.get("data") or []
+            if m.get("id") and m.get("active", True) is not False
+        ]
 
 
 def parse_response(data: dict[str, Any], model: str) -> GenerateResult:
-    result = _parse_chat_completion(data, model)
-    # Groq does not report cache hits; make that explicit rather than trusting a shared field.
-    result.usage = Usage(
-        input_tokens=result.usage.input_tokens,
-        output_tokens=result.usage.output_tokens,
-        cached_input_tokens=0,
+    raw = data.get("usage") or {}
+    details = raw.get("prompt_tokens_details") or {}
+    usage = Usage(
+        input_tokens=int(raw.get("prompt_tokens") or 0),
+        output_tokens=int(raw.get("completion_tokens") or 0),
+        cached_input_tokens=int(details.get("cached_tokens") or 0),
     )
-    return result
+    choices = data.get("choices") or []
+    if not choices:
+        raise ProviderIncomplete("The provider returned no answer.", usage=usage)
+    choice = choices[0]
+    reason = choice.get("finish_reason")
+    if reason == "content_filter":
+        raise ProviderContentBlocked("The provider's content filter stopped the answer.", usage=usage)
+    if reason == "length":
+        raise ProviderIncomplete("The answer was cut off (max tokens).", usage=usage)
+    text = str((choice.get("message") or {}).get("content") or "").strip()
+    if not text:
+        raise ProviderIncomplete("The provider returned an empty answer.", usage=usage)
+    return GenerateResult(
+        text=text,
+        usage=usage,
+        model=str(data.get("model") or model),
+        finish_reason=reason,
+        raw_id=data.get("id"),
+    )

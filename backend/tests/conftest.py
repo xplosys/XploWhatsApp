@@ -75,6 +75,7 @@ def containers(clamd: FakeClamd) -> Iterator[dict[str, str]]:
             "OPENAI_API_KEY": "sk-platform-openai-0000000000",
             "GEMINI_API_KEY": "AIza-platform-gemini-000000000000000",
             "DEEPSEEK_API_KEY": "sk-platform-deepseek-000000000",
+            "GROQ_API_KEY": "gsk_platform-groq-0000000000000",
             "AI_REPLY_DEBOUNCE_SECONDS": "0",
             "META_APP_ID": META_APP_ID,
             "META_APP_SECRET": META_APP_SECRET,

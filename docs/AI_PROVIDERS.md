@@ -1,6 +1,6 @@
 # AI providers and the WhatsApp assistant
 
-How XploChat talks to Google Gemini, OpenAI and DeepSeek, how a reply is produced and checked, and what XploSys and each business need to set up. Provider APIs were re-checked against their official documentation on 2026-11-12.
+How XploChat talks to Google Gemini, OpenAI, DeepSeek and Groq, how a reply is produced and checked, and what XploSys and each business need to set up. Provider APIs were re-checked against their official documentation on 2026-11-12.
 
 ## 1. What the platform calls
 
@@ -9,7 +9,7 @@ How XploChat talks to Google Gemini, OpenAI and DeepSeek, how a reply is produce
 | OpenAI | `POST /v1/responses` with `instructions`, `input`, `max_output_tokens`, `store: false` | `GET /v1/models` | `Authorization: Bearer` | `text.format` = `json_schema`, `strict: true` |
 | Google Gemini | `POST /v1beta/models/{model}:generateContent` with `systemInstruction`, `contents`, `generationConfig` | `GET /v1beta/models` (paged; only models that support `generateContent` are kept) | `x-goog-api-key` header, never in the URL | `responseMimeType: application/json` with `responseSchema` |
 | DeepSeek | `POST /chat/completions` (OpenAI-compatible) | `GET /models` | `Authorization: Bearer` | `response_format: json_object` (the prompt says "JSON", as DeepSeek requires) |
-| Groq | `POST /openai/v1/chat/completions` (OpenAI-compatible, base `https://api.groq.com/openai/v1`) | `GET /models` | `Authorization: Bearer` | `response_format: json_object`; no cache-hit count, so cached input tokens are 0 |
+| Groq | `POST /chat/completions` (OpenAI-compatible, base `https://api.groq.com/openai/v1`) | `GET /models` | `Authorization: Bearer` | `response_format: json_object` (the prompt says "JSON"). Chat only: Groq has no embeddings API |
 
 Base URLs come from `OPENAI_BASE_URL`, `GEMINI_BASE_URL`, `DEEPSEEK_BASE_URL` and `GROQ_BASE_URL` (defaults are the official hosts). Every call has a timeout (`AI_HTTP_TIMEOUT_SECONDS`, default 30) and an output limit (`AI_MAX_OUTPUT_TOKENS`, default 2048).
 

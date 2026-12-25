@@ -5,7 +5,7 @@ and a real browser drives it. Only the far side of two kinds of HTTP calls is si
 
 - **Meta's Graph API** (Embedded Signup token exchange, account and number lookups,
   webhook subscription, registration, sends), and
-- **the AI providers** (OpenAI, Gemini and DeepSeek: model lists, chat and embeddings).
+- **the AI providers** (OpenAI, Gemini, DeepSeek and Groq: model lists, chat and embeddings).
 
 Both are served by `fakes/server.py`, which reuses the backend's integration-test fakes
 (`backend/tests/support`) over HTTP. The API and workers reach it through

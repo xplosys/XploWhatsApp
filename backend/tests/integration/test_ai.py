@@ -1,6 +1,6 @@
 """AI orchestration: provider keys, assistant versions, automatic WhatsApp replies with
 fallback and validation, handover, preview, usage and the Super Admin catalogue,
-against fake Gemini, OpenAI and DeepSeek APIs and a fake Graph API."""
+against fake Gemini, OpenAI, DeepSeek and Groq APIs and a fake Graph API."""
 
 from __future__ import annotations
 
@@ -64,6 +64,7 @@ async def models(database: Any) -> AsyncIterator[dict[str, uuid.UUID]]:
             ("openai", "gpt-test-mini"),
             ("gemini", "gemini-test-flash"),
             ("deepseek", "deepseek-test-chat"),
+            ("groq", "groq-test-instant"),
         ):
             m = AIModel(provider=provider, model_id=model_id, active=True, capabilities={})
             s.add(m)
@@ -422,6 +423,37 @@ async def test_every_adapter_maps_blocked_and_cut_off_answers(
         "provider_incomplete",
         "ok",
     ]
+    assert msg.body == "Hello from Sunrise Dental!"
+
+
+async def test_groq_answers_and_falls_back_when_blocked(
+    clinic: Actor, client: httpx.AsyncClient, ai: FakeAI
+) -> None:
+    await setup_assistant(clinic, config(("groq", "groq-test-instant")))
+    ai.reply("groq", "We're open Mon-Sat 9am to 7pm.")
+    await deliver(client, inbound_text("When are you open?"))
+    [msg] = await ai_messages(clinic.tenant_id)
+    assert msg.body == "We're open Mon-Sat 9am to 7pm."
+    assert msg.ai_provenance["reason"] == "answered"
+    assert [(a["provider"], a["outcome"]) for a in msg.ai_provenance["attempts"]] == [("groq", "ok")]
+    [record] = await usage(clinic.tenant_id)
+    assert record.dimensions["cached_input_tokens"] == 200
+    [call] = ai.calls("groq")
+    assert call["model"] == "groq-test-instant"
+
+
+async def test_groq_maps_blocked_and_cut_off_answers(
+    clinic: Actor, client: httpx.AsyncClient, ai: FakeAI
+) -> None:
+    cfg = config(("groq", "groq-test-instant"), ("openai", "gpt-test-mini"))
+    await setup_assistant(clinic, cfg)
+    for _ in range(4):
+        ai.special("groq", "blocked")
+    ai.reply("openai", "Hello from Sunrise Dental!")
+    await deliver(client, inbound_text("Hi"))
+    [msg] = await ai_messages(clinic.tenant_id)
+    outcomes = [(a["provider"], a["outcome"]) for a in msg.ai_provenance["attempts"]]
+    assert outcomes[0] == ("groq", "provider_content_blocked") and outcomes[-1] == ("openai", "ok")
     assert msg.body == "Hello from Sunrise Dental!"
 
 
