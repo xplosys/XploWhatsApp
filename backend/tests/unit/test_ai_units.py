@@ -174,3 +174,31 @@ def test_http_error_taxonomy(status: int, error: type[Exception]) -> None:
     with pytest.raises(error):
         raise_for_status(httpx.Response(status, json={"error": {"message": "m"}}))
     assert ProviderRateLimited.retryable and not ProviderAuthError.retryable
+
+
+def test_groq_responses_report_usage_without_cache_hits() -> None:
+    from app.modules.ai.providers.groq import parse_response
+
+    result = parse_response(
+        {
+            "id": "chatcmpl-groq-test",
+            "model": "llama-test",
+            "choices": [{"finish_reason": "stop", "message": {"content": '{"ok": true}'}}],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 4, "prompt_cache_hit_tokens": 9},
+        },
+        "llama-test",
+    )
+    assert result.text == '{"ok": true}'
+    assert result.usage.input_tokens == 12
+    assert result.usage.output_tokens == 4
+    assert result.usage.cached_input_tokens == 0
+
+
+def test_groq_is_a_registered_provider() -> None:
+    from app.modules.ai import registry
+    from app.modules.ai.models import ProviderKey
+
+    assert ProviderKey.GROQ == "groq"
+    assert registry.PROVIDER_LABELS[ProviderKey.GROQ] == "Groq"
+    assert registry.ADAPTERS["groq"].key == "groq"
+    assert "'groq'" in __import__("app.modules.ai.models", fromlist=["x"]).PROVIDERS_SQL
