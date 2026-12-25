@@ -36,6 +36,7 @@ class ProviderKey(StrEnum):
     GEMINI = "gemini"
     OPENAI = "openai"
     DEEPSEEK = "deepseek"
+    GROQ = "groq"
 
 
 class ModelKind(StrEnum):
@@ -48,7 +49,7 @@ class KeySource(StrEnum):
     PLATFORM = "platform"  # XploSys's key from the environment, if the plan allows it
 
 
-PROVIDERS_SQL = "('gemini', 'openai', 'deepseek')"
+PROVIDERS_SQL = "('gemini', 'openai', 'deepseek', 'groq')"
 
 
 class AIModel(UUIDPrimaryKeyMixin, TimestampMixin, Base):
