@@ -35,7 +35,6 @@ from app.db.base import Base, TenantScopedMixin, TimestampMixin, UUIDPrimaryKeyM
 class ProviderKey(StrEnum):
     GEMINI = "gemini"
     OPENAI = "openai"
-    DEEPSEEK = "deepseek"
     GROQ = "groq"
 
 
@@ -49,7 +48,7 @@ class KeySource(StrEnum):
     PLATFORM = "platform"  # XploSys's key from the environment, if the plan allows it
 
 
-PROVIDERS_SQL = "('gemini', 'openai', 'deepseek', 'groq')"
+PROVIDERS_SQL = "('gemini', 'openai', 'groq')"
 
 
 class AIModel(UUIDPrimaryKeyMixin, TimestampMixin, Base):

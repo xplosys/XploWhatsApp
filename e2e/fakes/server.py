@@ -7,7 +7,7 @@ integration tests use (backend/tests/support), served over HTTP.
 
 Routes:
   /graph/...              Graph API (Embedded Signup token exchange, WABA, numbers, sends)
-  /ai/<provider>/...      OpenAI, Gemini, DeepSeek and Groq APIs (models, chat, embeddings)
+  /ai/<provider>/...      OpenAI and Gemini APIs (models, chat, embeddings)
   /_control/...           for the tests: reset, queue AI answers, read what was sent, and
                           deliver a customer message to the API as a signed Meta webhook
 

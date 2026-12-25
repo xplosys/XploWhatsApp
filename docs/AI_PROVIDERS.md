@@ -1,6 +1,6 @@
 # AI providers and the WhatsApp assistant
 
-How XploChat talks to Google Gemini, OpenAI, DeepSeek and Groq, how a reply is produced and checked, and what XploSys and each business need to set up. Provider APIs were re-checked against their official documentation on 2026-11-12.
+How XploChat talks to Google Gemini and OpenAI, how a reply is produced and checked, and what XploSys and each business need to set up. Provider APIs were re-checked against their official documentation on 2026-11-12.
 
 ## 1. What the platform calls
 
@@ -8,10 +8,8 @@ How XploChat talks to Google Gemini, OpenAI, DeepSeek and Groq, how a reply is p
 |---|---|---|---|---|
 | OpenAI | `POST /v1/responses` with `instructions`, `input`, `max_output_tokens`, `store: false` | `GET /v1/models` | `Authorization: Bearer` | `text.format` = `json_schema`, `strict: true` |
 | Google Gemini | `POST /v1beta/models/{model}:generateContent` with `systemInstruction`, `contents`, `generationConfig` | `GET /v1beta/models` (paged; only models that support `generateContent` are kept) | `x-goog-api-key` header, never in the URL | `responseMimeType: application/json` with `responseSchema` |
-| DeepSeek | `POST /chat/completions` (OpenAI-compatible) | `GET /models` | `Authorization: Bearer` | `response_format: json_object` (the prompt says "JSON", as DeepSeek requires) |
-| Groq | `POST /chat/completions` (OpenAI-compatible, base `https://api.groq.com/openai/v1`) | `GET /models` | `Authorization: Bearer` | `response_format: json_object` (the prompt says "JSON"). Chat only: Groq has no embeddings API |
 
-Base URLs come from `OPENAI_BASE_URL`, `GEMINI_BASE_URL`, `DEEPSEEK_BASE_URL` and `GROQ_BASE_URL` (defaults are the official hosts). Every call has a timeout (`AI_HTTP_TIMEOUT_SECONDS`, default 30) and an output limit (`AI_MAX_OUTPUT_TOKENS`, default 2048).
+Base URLs come from `OPENAI_BASE_URL` and `GEMINI_BASE_URL` (defaults are the official hosts). Every call has a timeout (`AI_HTTP_TIMEOUT_SECONDS`, default 30) and an output limit (`AI_MAX_OUTPUT_TOKENS`, default 2048).
 
 Errors are mapped to one taxonomy. Timeouts, 429 and 5xx are retryable (`AI_ATTEMPTS_PER_PROVIDER`, default 2, with a short backoff). A bad key (401/403, or Gemini's 400 "API key not valid"), unpaid balance (402), blocked content, a truncated answer and a bad request are not retried; the next model in the chain is tried instead.
 
@@ -32,7 +30,7 @@ Calls to a model with no price are recorded with `cost_source = unpriced` and sh
 Each business chooses per provider:
 
 - **Its own key.** Stored with envelope encryption, bound to the business and provider (AAD `ai_key:{tenant}:{provider}`). Only the last four characters are ever shown. "Check key" lists the provider's models to prove the key works.
-- **XploSys's key** (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY` in the server environment), offered only when the key is set and the business's plan has `platform_ai_keys` > 0. The trial plan allows it.
+- **XploSys's key** (`OPENAI_API_KEY`, `GEMINI_API_KEY` in the server environment), offered only when the key is set and the business's plan has `platform_ai_keys` > 0. The trial plan allows it.
 
 ## 4. How a reply is made
 

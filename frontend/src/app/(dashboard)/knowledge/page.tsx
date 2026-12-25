@@ -26,7 +26,7 @@ import type {
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { formatDateTime } from "@/lib/locale";
 
-const PROVIDER_LABEL: Record<string, string> = { gemini: "Google Gemini", openai: "OpenAI", deepseek: "DeepSeek", groq: "Groq" };
+const PROVIDER_LABEL: Record<string, string> = { gemini: "Google Gemini", openai: "OpenAI", groq: "Groq" };
 
 const STATUS: Record<VersionStatus, { label: string; tone: "neutral" | "brand" | "success" | "warning" | "danger" }> = {
   queued: { label: "Waiting", tone: "neutral" },

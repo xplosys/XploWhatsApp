@@ -1,4 +1,4 @@
-"""Fake Gemini, OpenAI, DeepSeek and Groq APIs answering in each provider's documented shape.
+"""Fake Gemini and OpenAI APIs answering in each provider's documented shape.
 
 Queue answers per provider with `reply()`, `fail()` or `raw()`; with nothing queued a
 provider answers a polite generic reply. Every request is recorded."""
@@ -17,8 +17,6 @@ import httpx
 HOSTS = {
     "api.openai.com": "openai",
     "generativelanguage.googleapis.com": "gemini",
-    "api.deepseek.com": "deepseek",
-    "api.groq.com": "groq",
 }
 
 DIMENSIONS = 1536
@@ -71,8 +69,6 @@ def fake_vector(text: str, dims: int = DIMENSIONS) -> list[float]:
 MODELS = {
     "openai": ["gpt-test-mini", "gpt-test", "text-embedding-test"],
     "gemini": ["gemini-test-flash", "gemini-test-pro"],
-    "deepseek": ["deepseek-test-chat"],
-    "groq": ["groq-test-instant"],
 }
 
 
@@ -323,86 +319,6 @@ class FakeAI:
                 "candidates": [{"content": {"role": "model", "parts": parts}, "finishReason": "STOP"}],
                 "usageMetadata": usage,
                 "modelVersion": "gemini-test-flash",
-            },
-        )
-
-    def _deepseek(self, body: dict[str, Any], kind: str, value: Any) -> httpx.Response:
-        assert body["response_format"] == {"type": "json_object"}
-        assert "json" in body["messages"][0]["content"].lower()
-        usage = {
-            "prompt_tokens": 900,
-            "completion_tokens": 50,
-            "prompt_cache_hit_tokens": 300,
-            "prompt_cache_miss_tokens": 600,
-        }
-        if kind == "blocked":
-            return httpx.Response(
-                200,
-                json={
-                    "choices": [
-                        {
-                            "index": 0,
-                            "message": {"role": "assistant", "content": ""},
-                            "finish_reason": "content_filter",
-                        }
-                    ],
-                    "usage": usage,
-                },
-            )
-        if kind == "cut_off":
-            return httpx.Response(
-                200,
-                json={
-                    "choices": [
-                        {
-                            "index": 0,
-                            "message": {"role": "assistant", "content": '{"reply": "Hel'},
-                            "finish_reason": "length",
-                        }
-                    ],
-                    "usage": usage,
-                },
-            )
-        return httpx.Response(
-            200,
-            json={
-                "id": "c1",
-                "model": body["model"],
-                "choices": [
-                    {"index": 0, "message": {"role": "assistant", "content": value}, "finish_reason": "stop"}
-                ],
-                "usage": usage,
-            },
-        )
-
-    def _groq(self, body: dict[str, Any], kind: str, value: Any) -> httpx.Response:
-        assert body["response_format"] == {"type": "json_object"}
-        assert "json" in body["messages"][0]["content"].lower()
-        assert "max_completion_tokens" in body and "max_tokens" not in body
-        usage = {
-            "prompt_tokens": 800,
-            "completion_tokens": 40,
-            "total_tokens": 840,
-            "prompt_tokens_details": {"cached_tokens": 200},
-        }
-        finish, content = {
-            "blocked": ("content_filter", ""),
-            "cut_off": ("length", '{"reply": "Hel'),
-        }.get(kind, ("stop", value))
-        return httpx.Response(
-            200,
-            json={
-                "id": "chatcmpl-g1",
-                "object": "chat.completion",
-                "model": body["model"],
-                "choices": [
-                    {
-                        "index": 0,
-                        "message": {"role": "assistant", "content": content},
-                        "finish_reason": finish,
-                    }
-                ],
-                "usage": usage,
             },
         )
 
