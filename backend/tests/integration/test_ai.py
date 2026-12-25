@@ -436,7 +436,7 @@ async def test_groq_answers_and_falls_back_when_blocked(
     assert msg.body == "We're open Mon-Sat 9am to 7pm."
     assert msg.ai_provenance["reason"] == "answered"
     assert [(a["provider"], a["outcome"]) for a in msg.ai_provenance["attempts"]] == [("groq", "ok")]
-    [record] = await usage(clinic.tenant_id)
+    [record] = [r for r in await usage(clinic.tenant_id) if r.metric == "ai_call"]
     assert record.dimensions["cached_input_tokens"] == 200
     [call] = ai.calls("groq")
     assert call["model"] == "groq-test-instant"
