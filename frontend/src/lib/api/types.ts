@@ -408,7 +408,7 @@ export interface ChatMessage {
 
 // ---- AI (Phase 3) ----
 
-export type ProviderKey = "gemini" | "openai" | "deepseek";
+export type ProviderKey = "gemini" | "openai";
 
 export interface AIProvider {
   provider: ProviderKey;

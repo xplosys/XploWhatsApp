@@ -159,10 +159,8 @@ class Settings(BaseSettings):
     # Model IDs and prices are data in the model catalogue, never settings or code.
     openai_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
-    deepseek_api_key: SecretStr | None = None
     openai_base_url: str = "https://api.openai.com"
     gemini_base_url: str = "https://generativelanguage.googleapis.com"
-    deepseek_base_url: str = "https://api.deepseek.com"
     ai_http_timeout_seconds: float = 30.0
     ai_max_output_tokens: int = 2048
     # Attempts per provider before moving to the next one in the fallback chain.
