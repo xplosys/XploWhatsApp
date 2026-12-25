@@ -10,6 +10,8 @@ from app.modules.ai.providers.base import (
     ProviderAuthError,
     ProviderBadRequest,
     ProviderBillingError,
+    ProviderContentBlocked,
+    ProviderIncomplete,
     ProviderRateLimited,
     ProviderUnavailable,
     Turn,
@@ -17,6 +19,7 @@ from app.modules.ai.providers.base import (
     raise_for_status,
 )
 from app.modules.ai.providers.gemini import to_gemini_schema
+from app.modules.ai.providers.groq import parse_response as parse_groq
 from app.modules.ai.validator import ungrounded_facts, validate
 
 GROUND = "Cleaning ₹4,500. Open 9am-7:30 pm. Call +91 98765 43210, help@sunrise.in, www.sunrise.in/book"
@@ -174,3 +177,16 @@ def test_http_error_taxonomy(status: int, error: type[Exception]) -> None:
     with pytest.raises(error):
         raise_for_status(httpx.Response(status, json={"error": {"message": "m"}}))
     assert ProviderRateLimited.retryable and not ProviderAuthError.retryable
+
+
+def test_groq_response_parsing() -> None:
+    usage = {"prompt_tokens": 10, "completion_tokens": 5, "prompt_tokens_details": {"cached_tokens": 4}}
+    choice = {"message": {"content": " hi "}, "finish_reason": "stop"}
+    ok = parse_groq({"id": "c1", "model": "m", "choices": [choice], "usage": usage}, "m")
+    assert ok.text == "hi" and ok.usage.input_tokens == 10 and ok.usage.cached_input_tokens == 4
+    with pytest.raises(ProviderContentBlocked):
+        parse_groq({"choices": [{"message": {"content": ""}, "finish_reason": "content_filter"}]}, "m")
+    with pytest.raises(ProviderIncomplete):
+        parse_groq({"choices": [{"message": {"content": "{"}, "finish_reason": "length"}]}, "m")
+    with pytest.raises(ProviderIncomplete):
+        parse_groq({"choices": []}, "m")
