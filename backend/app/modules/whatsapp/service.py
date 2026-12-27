@@ -336,6 +336,13 @@ async def exchange_signup_code(graph: GraphClient, code: str, redirect_uri: str 
     try:
         return await graph.exchange_code(code, redirect_uri=redirect_uri)
     except GraphError as exc:
+        # The pop-up sign-up (used for WhatsApp Business app numbers) may bind the code
+        # to no address at all. A mismatch does not use up the code, so try once without.
+        if redirect_uri is None or exc.subcode != REDIRECT_MISMATCH_SUBCODE:
+            raise _code_exchange_error(exc) from exc
+    try:
+        return await graph.exchange_code(code, redirect_uri=None)
+    except GraphError as exc:
         raise _code_exchange_error(exc) from exc
 
 

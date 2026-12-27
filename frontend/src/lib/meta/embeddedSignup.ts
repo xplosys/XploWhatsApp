@@ -11,21 +11,10 @@ import type { SignupConfig } from "@/lib/api/types";
 
 const SIGNUP_PATH = "/whatsapp";
 const STORAGE_KEY = "xplo.whatsapp.signup";
-const MODE_KEY = "xplo.whatsapp.signup.mode";
-
-/**
- * "cloud": a number for the Cloud API only (new, or already on the Cloud API).
- * "business_app": a number that stays on the WhatsApp Business app on the phone
- * (coexistence). Meta shows a QR code to scan with the app.
- */
-export type SignupMode = "cloud" | "business_app";
-
-/** The session event Meta sends when a Business app number finishes onboarding. */
-export const BUSINESS_APP_FINISH_EVENT = "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING";
 
 export type SignupReturn =
   | { kind: "none" }
-  | { kind: "finished"; code: string; sessionId: string; mode: SignupMode }
+  | { kind: "finished"; code: string; sessionId: string }
   | { kind: "failed"; message: string };
 
 /** The one address Meta may return to. It must match Valid OAuth Redirect URIs exactly. */
@@ -33,17 +22,14 @@ export function signupRedirectUri(): string {
   return `${window.location.origin}${SIGNUP_PATH}`;
 }
 
-function extrasFor(version: string, mode: SignupMode): Record<string, unknown> {
+function extrasFor(version: string): Record<string, unknown> {
   // v4: products come from the Login for Business configuration; extras.setup stays empty.
   // v5 and previews: the version is named explicitly.
-  const extras: Record<string, unknown> = version === "v4" ? { setup: {} } : { setup: {}, version };
-  // Business app numbers: Meta's coexistence flow, which links the app by QR code.
-  if (mode === "business_app") extras.featureType = "whatsapp_business_app_onboarding";
-  return extras;
+  return version === "v4" ? { setup: {} } : { setup: {}, version };
 }
 
 /** Sends the browser to Meta's sign-up page. Call it from a click handler. */
-export function startEmbeddedSignup(config: SignupConfig, sessionId: string, mode: SignupMode = "cloud"): void {
+export function startEmbeddedSignup(config: SignupConfig, sessionId: string): void {
   if (!config.app_id || !config.config_id) throw new Error("Meta app is not configured.");
   const params = new URLSearchParams({
     client_id: config.app_id,
@@ -52,10 +38,9 @@ export function startEmbeddedSignup(config: SignupConfig, sessionId: string, mod
     response_type: "code",
     override_default_response_type: "true",
     state: sessionId,
-    extras: JSON.stringify(extrasFor(config.embedded_signup_version, mode)),
+    extras: JSON.stringify(extrasFor(config.embedded_signup_version)),
   });
   sessionStorage.setItem(STORAGE_KEY, sessionId);
-  sessionStorage.setItem(MODE_KEY, mode);
   window.location.assign(`https://www.facebook.com/${config.graph_api_version}/dialog/oauth?${params.toString()}`);
 }
 
@@ -76,12 +61,10 @@ export function readSignupReturn(): SignupReturn {
   if (error || !code) {
     return { kind: "failed", message: error ?? "WhatsApp sign-up was closed before it finished." };
   }
-  const mode: SignupMode = sessionStorage.getItem(MODE_KEY) === "business_app" ? "business_app" : "cloud";
-  return { kind: "finished", code, sessionId: expected, mode };
+  return { kind: "finished", code, sessionId: expected };
 }
 
 export function clearSignupReturn(): void {
   sessionStorage.removeItem(STORAGE_KEY);
-  sessionStorage.removeItem(MODE_KEY);
   window.history.replaceState(null, "", window.location.pathname);
 }

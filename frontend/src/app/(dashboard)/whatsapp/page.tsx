@@ -18,9 +18,8 @@ import {
   readSignupReturn,
   signupRedirectUri,
   startEmbeddedSignup,
-  BUSINESS_APP_FINISH_EVENT,
-  type SignupMode,
 } from "@/lib/meta/embeddedSignup";
+import { launchBusinessAppSignup, preloadFacebookSdk } from "@/lib/meta/businessAppSignup";
 import { placeholderCount, templateFields } from "@/lib/whatsapp/templates";
 
 const STATUS_TONE = {
@@ -76,6 +75,11 @@ export default function WhatsAppPage() {
       .catch((err) => setError(errorMessage(err)));
   }, [fetchAll]);
 
+  // The Business app (QR) pop-up must open straight from the click: load Facebook's script early.
+  useEffect(() => {
+    if (config?.enabled && canManage) preloadFacebookSdk(config).catch(() => undefined);
+  }, [config, canManage]);
+
   // Meta sends the browser back here after sign-up. Finish the connection with the code.
   useEffect(() => {
     if (!config?.enabled || !canManage) return;
@@ -93,12 +97,7 @@ export default function WhatsAppPage() {
         }
         await api("/whatsapp/onboarding/complete", {
           method: "POST",
-          body: {
-            session_id: ret.sessionId,
-            code: ret.code,
-            redirect_uri: signupRedirectUri(),
-            ...(ret.mode === "business_app" ? { event: BUSINESS_APP_FINISH_EVENT } : {}),
-          },
+          body: { session_id: ret.sessionId, code: ret.code, redirect_uri: signupRedirectUri() },
         });
         if (active) setNotice("WhatsApp connected. Add a payment method in WhatsApp Manager if you have not yet.");
         apply(await fetchAll());
@@ -130,19 +129,54 @@ export default function WhatsAppPage() {
     }
   }
 
-  async function connect(mode: SignupMode = "cloud") {
+  async function connect() {
     if (!config) return;
-    setBusy(mode === "business_app" ? "connect-app" : "connect");
+    setBusy("connect");
     setError(null);
     setNotice(null);
     try {
       const session = await api<{ session_id: string }>("/whatsapp/onboarding/sessions", { method: "POST" });
       // Leaves this page for Meta's sign-up. Meta returns here with the result.
-      startEmbeddedSignup(config, session.session_id, mode);
+      startEmbeddedSignup(config, session.session_id);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(null);
     }
+  }
+
+  // WhatsApp Business app numbers: Meta's pop-up, which links the app by QR code.
+  // The pop-up must open straight from the click, so the server session is created
+  // after Meta returns the code (it lasts about 30 seconds).
+  function connectBusinessApp() {
+    if (!config) return;
+    setBusy("connect-app");
+    setError(null);
+    setNotice(null);
+    launchBusinessAppSignup(config)
+      .then(async (outcome) => {
+        if (outcome.kind === "cancelled") {
+          if (outcome.error) setError(outcome.error);
+          return;
+        }
+        const session = await api<{ session_id: string }>("/whatsapp/onboarding/sessions", { method: "POST" });
+        const { info } = outcome;
+        await api("/whatsapp/onboarding/complete", {
+          method: "POST",
+          body: {
+            session_id: session.session_id,
+            code: outcome.code,
+            redirect_uri: signupRedirectUri(),
+            event: info.event || "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING",
+            ...(info.waba_id ? { waba_id: info.waba_id } : {}),
+            ...(info.phone_number_id ? { phone_number_id: info.phone_number_id } : {}),
+            ...(info.business_id ? { business_id: info.business_id } : {}),
+          },
+        });
+        setNotice("WhatsApp Business app connected. Your phone keeps working, and chats also arrive here.");
+        apply(await fetchAll());
+      })
+      .catch((err) => setError(errorMessage(err)))
+      .finally(() => setBusy(null));
   }
 
   async function showPin(number: WhatsAppNumber) {
@@ -175,7 +209,7 @@ export default function WhatsAppPage() {
           <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
-              onClick={() => connect("business_app")}
+              onClick={connectBusinessApp}
               loading={busy === "connect-app"}
               title="For a number you use in the WhatsApp Business app. Meta shows a QR code to scan with the app, and the app keeps working."
             >
