@@ -670,6 +670,22 @@ async def test_health_check_detects_revoked_access(
     assert any(i["code"] == "token_invalid" for i in r.json()["health_issues"])
 
 
+async def test_health_check_flags_a_number_taken_off_the_api(
+    connected: tuple[Actor, dict[str, Any]], meta: FakeMeta
+) -> None:
+    owner, account = connected
+    meta.phone_numbers[0]["status"] = "DISCONNECTED"
+    meta.phone_numbers[0]["platform_type"] = "ON_PREMISE"
+    r = await owner.post(f"{API}/whatsapp/accounts/{account['id']}/health-check")
+    assert r.json()["health"] == "warning"
+    assert any(i["code"].startswith("status_off_api_") for i in r.json()["health_issues"])
+    meta.phone_numbers[0]["status"] = "CONNECTED"
+    meta.phone_numbers[0]["platform_type"] = "CLOUD_API"
+    r = await owner.post(f"{API}/whatsapp/accounts/{account['id']}/health-check")
+    assert r.json()["health"] == "ok"
+    assert not any(i["code"].startswith("status_off_api_") for i in r.json()["health_issues"])
+
+
 async def test_account_update_webhook_uninstall(
     connected: tuple[Actor, dict[str, Any]], client: httpx.AsyncClient
 ) -> None:

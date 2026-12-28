@@ -691,6 +691,20 @@ async def check_health(
                 f"Meta reports {number.display_phone_number} as {number.meta_status}.",
                 level="warning",
             )
+        # A number can drop off the Cloud API while WhatsApp Manager still shows it as
+        # connected (for example a Business app number). Meta then stops sending its messages.
+        off_api = (number.meta_status or "").upper() == "DISCONNECTED" or (
+            number.platform_type or ""
+        ).upper() == "ON_PREMISE"
+        if number.status == NumberStatus.CONNECTED and off_api:
+            problems.append("number_off_api")
+            add_health_issue(
+                account,
+                f"status_off_api_{number.phone_number_id}",
+                f"Meta has taken {number.display_phone_number} off the WhatsApp API, so its messages "
+                "no longer reach XploChat. Connect it to the API again in WhatsApp Manager.",
+                level="warning",
+            )
     account.status = AccountStatus.CONNECTED
     account.health = AccountHealth.WARNING if problems else AccountHealth.OK
     return account
