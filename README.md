@@ -43,7 +43,7 @@ To connect WhatsApp, fill in the `META_*` lines in `.env` (see docs/META_INTEGRA
 
 To sell plans, fill in the `RAZORPAY_*` (INR) and `STRIPE_*` (USD, GBP, EUR) lines and the `SELLER_*` invoice details in `.env`, point each gateway's webhook at `/api/v1/webhooks/razorpay` or `/stripe`, then create plans and prices as Super Admin (docs/BILLING.md). Without keys the Billing page says payments aren't switched on yet.
 
-For the AI assistant, optionally put XploSys's own provider keys in `OPENAI_API_KEY`, `GEMINI_API_KEY` and `DEEPSEEK_API_KEY` (businesses can also use their own keys). Then, as Super Admin, sync models, add prices and activate the models businesses may use (docs/AI_PROVIDERS.md §2).
+For the AI assistant, optionally put XploSys's own provider keys in `OPENAI_API_KEY` and `GEMINI_API_KEY` (businesses can also use their own keys). Then, as Super Admin, sync models, add prices and activate the models businesses may use (docs/AI_PROVIDERS.md §2).
 
 Create a Super Admin (they must turn on two-factor authentication before using the admin console):
 
