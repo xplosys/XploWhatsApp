@@ -33,7 +33,7 @@ export async function register(page: Page, owner: Owner) {
 
 export async function connectWhatsApp(page: Page) {
   await page.getByRole("link", { name: "WhatsApp", exact: true }).click();
-  await page.getByRole("button", { name: "Connect WhatsApp" }).click();
+  await page.getByRole("button", { name: "Connect WhatsApp", exact: true }).click();
   await expect(page.getByText("+91 98765 43210").first()).toBeVisible();
   const meta = await fakes.meta();
   expect(meta.subscribed, "the app subscribed to the account's webhooks").toBe(true);
