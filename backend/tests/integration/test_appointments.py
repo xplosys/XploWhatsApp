@@ -260,6 +260,45 @@ async def test_assistant_books_a_confirmed_appointment(
     assert listed["items"][0]["contact"]["phone_e164"] == "+" + CUSTOMER
 
 
+async def test_an_appointment_already_booked_is_not_booked_again(
+    hospital: tuple[Actor, dict[str, Any]], client: httpx.AsyncClient, ai: FakeAI
+) -> None:
+    owner, _ = hospital
+    day = tomorrow()
+    booking = {
+        "action": "book",
+        "resource": "R1",
+        "date": day.isoformat(),
+        "time": "10:30",
+        "patient_name": "Ramesh Kumar",
+    }
+    ai.reply("openai", "Done! Your appointment is booked.", booking=booking)
+    assert (await deliver(client, inbound_text("Yes, book 10:30 for Ramesh Kumar")))[1] == "booking:booked"
+    [appt] = await appointments(owner.tenant_id)
+
+    # The customer asks for the same appointment again.
+    ai.reply("openai", "Done! Your appointment is booked.", booking=booking)
+    again = inbound_text("Book 10:30 tomorrow for Ramesh Kumar", wamid="wamid.IN0002")
+    results = await deliver(client, again)
+    assert results[1] == "booking:already_booked"
+    assert [a.id for a in await appointments(owner.tenant_id)] == [appt.id]
+
+    message = (await ai_messages(owner.tenant_id))[-1]
+    assert "Done!" not in message.body and "*Appointment confirmed*" not in message.body
+    assert message.body.startswith("This appointment is already booked for you")
+    assert "*Appointment already booked*" in message.body and f"Reference: *{appt.reference}*" in message.body
+    assert "10:30 AM" in message.body
+    assert message.body.endswith(
+        "Would you like to book another appointment, for example for a different reason, "
+        "or is there anything else I can help you with?"
+    )
+    assert message.ai_provenance["booking"]["result"] == "already_booked"
+    # The customer is asked a question, so the conversation stays open for the answer.
+    async with app_transaction(uuid.UUID(owner.tenant_id)) as s:
+        conv = (await s.execute(select(Conversation))).scalar_one()
+        assert conv.status != "closed"
+
+
 async def test_taken_time_is_never_booked_and_free_times_are_offered(
     hospital: tuple[Actor, dict[str, Any]], client: httpx.AsyncClient, ai: FakeAI
 ) -> None:

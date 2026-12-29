@@ -124,3 +124,7 @@ def test_prompt_booking_rules_only_when_booking_is_on() -> None:
     )
     assert "7. APPOINTMENTS" in on and "bookings, cancellations" not in on
     assert on.count("BUSINESS INFORMATION END") == 1
+    # An appointment the customer already has is not booked twice: the assistant says
+    # so and asks whether they want another one.
+    assert "tell them it is already booked" in on and "book another appointment" in on
+    assert "already booked" not in off

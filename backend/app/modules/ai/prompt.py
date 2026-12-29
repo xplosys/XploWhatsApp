@@ -185,7 +185,11 @@ def system_prompt(
             "them. To book, find out who the appointment is with (a doctor or service from the list below), "
             "the day, a free start time and the patient's name, asking one short question at a time. Offer "
             "only start times listed as free below and never invent one. If the customer asks for a time that "
-            "is not free, offer the nearest free times. Before you act, repeat the details (who, day, date, time "
+            "is not free, offer the nearest free times. If the customer asks to book an appointment that is "
+            "already in their upcoming appointments below (the same doctor or service on the same day), do not "
+            "book it again: tell them it is already booked, repeat its day, time and reference, and ask whether "
+            "they want to book another appointment, for example for a different reason, or need help with "
+            "anything else. Before you act, repeat the details (who, day, date, time "
             "and patient name) and ask the customer to confirm. Only after they say yes, set booking.action to "
             '"book" with booking.resource set to the code in square brackets (for example R1), booking.date as '
             "YYYY-MM-DD, booking.time as HH:MM on a 24-hour clock, booking.patient_name, and booking.notes with "
