@@ -27,19 +27,7 @@ def _get_loop() -> asyncio.AbstractEventLoop:
 
 
 def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
-    return _get_loop().run_until_complete(_then_drain(coro))
-
-
-async def _then_drain[T](coro: Coroutine[Any, Any, T]) -> T:
-    """Run the task, then wait for the jobs it handed to Celery after its commits.
-    Otherwise the loop stops with them pending, and a reply queued by the task is
-    only published when this process runs its next task."""
-    from app.db.session import drain_after_commit
-
-    try:
-        return await coro
-    finally:
-        await drain_after_commit()
+    return _get_loop().run_until_complete(coro)
 
 
 async def warm_up() -> None:
