@@ -43,6 +43,8 @@ class LeadOut(BaseModel):
     title: str
     status: str
     source: str
+    phone: str | None
+    email: str | None
     value: Decimal | None
     currency: str | None
     contact: LeadContact
@@ -127,6 +129,8 @@ async def _rows_out(ctx: TenantContext, rows: list[tuple[Lead, Contact]]) -> lis
             title=lead.title,
             status=lead.status,
             source=lead.source,
+            phone=lead.phone,
+            email=lead.email,
             value=lead.value,
             currency=lead.currency,
             contact=LeadContact(id=contact.id, name=_display_name(contact), phone_e164=contact.phone_e164),
@@ -271,7 +275,8 @@ async def create_lead(body: LeadCreate, ctx: LeadManager, meta: Meta) -> LeadDet
         contact_id, conversation_id = conv.contact_id, conv.id
     else:
         assert body.contact_id is not None
-        contact_id = (await inbox.get_contact(ctx.session, ctx.tenant_id, body.contact_id)).id
+        contact_id = body.contact_id
+    contact = await inbox.get_contact(ctx.session, ctx.tenant_id, contact_id)
     await service.check_owner(
         ctx.session,
         ctx.tenant_id,
@@ -292,6 +297,7 @@ async def create_lead(body: LeadCreate, ctx: LeadManager, meta: Meta) -> LeadDet
         title=body.title.strip(),
         status=body.status,
         source="whatsapp" if conversation_id else "manual",
+        phone=service.phone_digits(contact),
         value=body.value,
         currency=currency,
         owner_user_id=body.owner_user_id,

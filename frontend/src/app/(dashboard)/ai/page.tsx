@@ -54,6 +54,7 @@ function emptyConfig(models: AIModel[]): AssistantConfig {
     summary_on_handover: true,
     greet_by_name: true,
     closing_enabled: true,
+    lead_capture_enabled: true,
     primary: { provider: first?.provider ?? "gemini", model: first?.model_id ?? "" },
     fallbacks: [],
   };
@@ -486,6 +487,21 @@ function AssistantForm({
             <span className="block text-xs text-muted">
               The assistant asks if there is anything else, invites a 1 to 5 rating (once a day at most) and closes the
               conversation. It reopens if the customer writes again. Never during a booking or a handover.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={draft.lead_capture_enabled ?? true}
+            onChange={(e) => set("lead_capture_enabled", e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--xp-brand)]"
+          />
+          <span>
+            Create leads from WhatsApp chats
+            <span className="block text-xs text-muted">
+              When a customer shows interest or asks to be contacted, the assistant opens a lead. One lead per phone
+              number or email: a new request from the same customer is added to their existing lead.
             </span>
           </span>
         </label>

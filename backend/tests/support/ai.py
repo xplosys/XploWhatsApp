@@ -90,8 +90,11 @@ class FakeAI:
         booking: dict[str, str] | None = None,
         closing: str | None = None,
         feedback: dict[str, Any] | None = None,
+        lead: dict[str, Any] | None = None,
     ) -> None:
         answer: dict[str, Any] = {"reply": text, "needs_human": needs_human, "out_of_scope": out_of_scope}
+        if lead is not None:
+            answer["lead"] = {"capture": True, "requirement": "", "name": "", "email": "", **lead}
         if closing is not None:
             answer["closing"] = closing
         if feedback is not None:

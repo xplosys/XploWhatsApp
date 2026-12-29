@@ -74,6 +74,38 @@ def _booking(data: object) -> BookingRequest | None:
 
 
 @dataclass(frozen=True)
+class LeadCapture:
+    """A customer the assistant thinks is a sales lead: what they want, and the name and
+    email they gave. Nothing here is trusted: the email is kept only when the customer
+    wrote it, and the leads service decides whether this is a new lead or an existing one."""
+
+    requirement: str = ""
+    name: str = ""
+    email: str = ""
+
+    def as_dict(self) -> dict[str, object]:
+        return {"requirement": self.requirement, "name": self.name, "email": self.email}
+
+
+def _lead(data: object, customer: str) -> LeadCapture | None:
+    if not isinstance(data, dict) or data.get("capture") is not True:
+        return None
+
+    def text(key: str, limit: int) -> str:
+        value = data.get(key)
+        return " ".join(value.split())[:limit] if isinstance(value, str) else ""
+
+    email = text("email", 254).lower()
+    # An address the model made up, or one the business wrote, is not the customer's.
+    if not EMAIL_RE.fullmatch(email) or email not in customer.lower():
+        email = ""
+    requirement = text("requirement", 500)
+    if not requirement and not email:
+        return None
+    return LeadCapture(requirement=requirement, name=text("name", 120), email=email)
+
+
+@dataclass(frozen=True)
 class Feedback:
     """What the customer said when asked about the service: a 1-5 rating and/or a comment."""
 
@@ -108,6 +140,7 @@ class Verdict:
     booking: BookingRequest | None = None
     closing: str = "none"
     feedback: Feedback | None = None
+    lead: LeadCapture | None = None
 
 
 def _parse(raw: str) -> dict[str, object] | None:
@@ -221,8 +254,10 @@ def validate(raw: str, *, max_chars: int, grounding: str, customer: str = "") ->
     facts = ungrounded_facts(visible, grounding, customer)
     if facts:
         return Verdict("invalid", issues=[f"ungrounded: {', '.join(facts)}"])
+    # A customer asking to be called back is a lead even when a person takes over.
+    lead = None if out_of_scope else _lead(data.get("lead"), customer)
     if needs_human:
-        return Verdict("handover", text=reply, out_of_scope=out_of_scope)
+        return Verdict("handover", text=reply, out_of_scope=out_of_scope, lead=lead)
     booking = _booking(data.get("booking"))
     # A reply that hands over, refuses an unrelated request or reports a booking
     # action never ends the conversation as well.
@@ -234,4 +269,5 @@ def validate(raw: str, *, max_chars: int, grounding: str, customer: str = "") ->
         booking=booking,
         closing=closing,
         feedback=_feedback(data.get("feedback")),
+        lead=lead,
     )

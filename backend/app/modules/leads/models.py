@@ -45,6 +45,9 @@ class Lead(UUIDPrimaryKeyMixin, TimestampMixin, TenantScopedMixin, Base):
         CheckConstraint("value IS NULL OR value >= 0", name="value_not_negative"),
         Index("ix_leads_tenant_status", "tenant_id", "status", "updated_at"),
         Index("ix_leads_tenant_contact", "tenant_id", "contact_id"),
+        # How a lead is found again: the customer's phone number (digits only) or email.
+        Index("ix_leads_tenant_phone", "tenant_id", "phone", postgresql_where=text("phone IS NOT NULL")),
+        Index("ix_leads_tenant_email", "tenant_id", "email", postgresql_where=text("email IS NOT NULL")),
         ForeignKeyConstraint(
             ["tenant_id", "contact_id"], ["contacts.tenant_id", "contacts.id"], ondelete="CASCADE"
         ),
@@ -59,6 +62,10 @@ class Lead(UUIDPrimaryKeyMixin, TimestampMixin, TenantScopedMixin, Base):
         UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
+    # The customer's phone number (digits, with country code) and email, kept on the lead
+    # so the assistant never opens a second lead for the same person.
+    phone: Mapped[str | None] = mapped_column(String(32))
+    email: Mapped[str | None] = mapped_column(String(254))
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=LeadStatus.NEW)
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="manual")
     value: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
@@ -74,7 +81,8 @@ class Lead(UUIDPrimaryKeyMixin, TimestampMixin, TenantScopedMixin, Base):
 
 class LeadActivity(UUIDPrimaryKeyMixin, TenantScopedMixin, Base):
     """Append-only history: created, status_changed, owner_changed, value_changed,
-    title_changed, note."""
+    title_changed, note, requirement (what the customer asked for, written by the
+    assistant)."""
 
     __tablename__ = "lead_activities"
     __table_args__ = (
