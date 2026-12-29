@@ -80,13 +80,17 @@ class GeminiProvider:
     async def embed(self, model: str, texts: list[str], *, task: EmbedTask, dimensions: int) -> EmbedResult:
         name = model.removeprefix("models/")
         path_model = f"models/{name}"
-        config = {
-            "taskType": "RETRIEVAL_QUERY" if task == "query" else "RETRIEVAL_DOCUMENT",
-            "outputDimensionality": dimensions,
-        }
+        # The REST API takes taskType and outputDimensionality on each request itself; a
+        # nested config object is silently ignored and Gemini returns its full 3072 dimensions.
+        task_type = "RETRIEVAL_QUERY" if task == "query" else "RETRIEVAL_DOCUMENT"
         body = {
             "requests": [
-                {"model": path_model, "content": {"parts": [{"text": t}]}, "embedContentConfig": config}
+                {
+                    "model": path_model,
+                    "content": {"parts": [{"text": t}]},
+                    "taskType": task_type,
+                    "outputDimensionality": dimensions,
+                }
                 for t in texts
             ]
         }
