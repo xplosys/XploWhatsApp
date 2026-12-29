@@ -1,11 +1,11 @@
-"""Embedded Signup code exchange: which redirect_uri values we retry with."""
+"""Embedded Signup: which redirect address the code exchange may name."""
 
 from __future__ import annotations
 
 import pytest
 
 from app.core.config import get_settings
-from app.modules.whatsapp.service import redirect_uri_candidates
+from app.modules.whatsapp.service import signup_redirect_uri_allowed
 
 
 @pytest.fixture
@@ -16,32 +16,22 @@ def own_site(monkeypatch: pytest.MonkeyPatch) -> None:
     get_settings.cache_clear()
 
 
-def test_candidates_cover_page_with_and_without_slash(own_site: None) -> None:
-    assert redirect_uri_candidates("https://chat.xplosys.tech/whatsapp") == [
-        "https://chat.xplosys.tech/whatsapp",
-        "https://chat.xplosys.tech/whatsapp/",
-        "https://chat.xplosys.tech/",
-    ]
-
-
-def test_root_page_has_no_duplicates(own_site: None) -> None:
-    assert redirect_uri_candidates("https://chat.xplosys.tech/") == ["https://chat.xplosys.tech/"]
-
-
-def test_query_and_fragment_are_dropped(own_site: None) -> None:
-    got = redirect_uri_candidates("https://chat.xplosys.tech/whatsapp?code=abc#x")
-    assert all("?" not in c and "#" not in c and "code=" not in c for c in got)
+def test_sign_up_page_is_allowed(own_site: None) -> None:
+    assert signup_redirect_uri_allowed("https://chat.xplosys.tech/whatsapp")
 
 
 @pytest.mark.parametrize(
-    "url",
+    "uri",
     [
-        None,
-        "",
+        "https://chat.xplosys.tech/",
+        "https://chat.xplosys.tech/whatsapp/",
+        "https://chat.xplosys.tech/whatsapp?code=abc",
+        "https://chat.xplosys.tech/whatsapp#x",
         "https://evil.example/whatsapp",
-        "https://chat.xplosys.tech.evil.example/",
+        "https://chat.xplosys.tech.evil.example/whatsapp",
         "javascript:alert(1)",
+        "",
     ],
 )
-def test_foreign_or_missing_pages_are_never_tried(own_site: None, url: str | None) -> None:
-    assert redirect_uri_candidates(url) == []
+def test_other_addresses_are_refused(own_site: None, uri: str) -> None:
+    assert not signup_redirect_uri_allowed(uri)

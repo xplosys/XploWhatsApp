@@ -13,8 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.db.session import app_transaction
 from app.modules.ai import autoreply
+from app.modules.conversations import inbox
 from app.modules.conversations import service as conv
-from app.modules.conversations.models import Message
+from app.modules.conversations.models import (
+    Direction,
+    HandoverStarter,
+    Message,
+    MessageStatus,
+    SenderType,
+)
 from app.modules.webhooks.models import WebhookEvent
 from app.modules.whatsapp import service as wa
 from app.modules.whatsapp.models import (
@@ -187,6 +194,162 @@ async def _handle_messages(
     return not (statuses and unknown == len(statuses) and not value.get("messages"))
 
 
+# ---- WhatsApp Business app numbers (coexistence) ---------------------------------
+
+BUSINESS_APP_SOURCE = "business_app"
+BUSINESS_APP_HANDOVER_REASON = "business_app_reply"
+
+
+async def _number_for(session: AsyncSession, tenant_id: uuid.UUID, value: dict[str, Any]) -> Any:
+    phone_number_id = str((value.get("metadata") or {}).get("phone_number_id") or "")
+    number = await wa.number_by_phone_number_id(session, tenant_id, phone_number_id)
+    if number is None:
+        log.info("webhook_number_not_found", phone_number_id=phone_number_id)
+    return number
+
+
+async def _record_business_app_message(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    number_id: uuid.UUID,
+    message: dict[str, Any],
+    customer_wa_id: str | None,
+    customer_bsuid: str | None,
+    outbound: bool,
+    history: bool,
+) -> tuple[Message, Any] | None:
+    """Store a message that did not pass through XploChat: one the business typed in
+    the WhatsApp Business app (an echo), or one from the imported chat history.
+    Returns None for a duplicate or a message without a customer."""
+    wamid = str(message.get("id") or "")
+    if not wamid or (not customer_wa_id and not customer_bsuid):
+        return None
+    if await conv.message_by_wa_id(session, tenant_id, wamid) is not None:
+        return None
+    contact = await conv.upsert_contact(session, tenant_id, wa_id=customer_wa_id, bsuid=customer_bsuid)
+    conversation = await conv.get_or_create_conversation(session, tenant_id, contact, number_id)
+    msg_type, body, payload = summarise(message)
+    payload["source"] = "history" if history else BUSINESS_APP_SOURCE
+    at = _ts(message.get("timestamp"))
+    if history:
+        state = str((message.get("history_context") or {}).get("status") or "").lower()
+        status = state if state in {s.value for s in MessageStatus} else None
+    else:
+        status = None
+    msg = Message(
+        tenant_id=tenant_id,
+        conversation_id=conversation.id,
+        direction=Direction.OUTBOUND if outbound else Direction.INBOUND,
+        sender_type=SenderType.AGENT if outbound else SenderType.CONTACT,
+        type=msg_type[:32],
+        body=body,
+        payload=payload,
+        wa_message_id=wamid,
+        status=status or (MessageStatus.SENT if outbound else MessageStatus.RECEIVED),
+        wa_timestamp=at,
+    )
+    session.add(msg)
+    conversation.last_message_at = max(conversation.last_message_at or at, at)
+    if not outbound and (conversation.last_inbound_at is None or at > conversation.last_inbound_at):
+        # History is old, so this never opens a service window that is not really open.
+        window = timedelta(hours=get_settings().whatsapp_service_window_hours)
+        conversation.last_inbound_at = at
+        conversation.service_window_expires_at = at + window
+        if contact.last_inbound_at is None or at > contact.last_inbound_at:
+            contact.last_inbound_at = at
+    await session.flush()
+    return msg, conversation
+
+
+async def _handle_message_echoes(session: AsyncSession, tenant_id: uuid.UUID, value: dict[str, Any]) -> bool:
+    """`smb_message_echoes`: the business replied from the WhatsApp Business app.
+    Show the reply in the inbox and stop the assistant in that chat, as if a person
+    had taken it over in XploChat. The owner hands it back from the inbox."""
+    number = await _number_for(session, tenant_id, value)
+    if number is None:
+        return True
+    for echo in value.get("message_echoes") or []:
+        stored = await _record_business_app_message(
+            session,
+            tenant_id,
+            number_id=number.id,
+            message=echo,
+            customer_wa_id=echo.get("to"),
+            customer_bsuid=echo.get("to_user_id"),
+            outbound=True,
+            history=False,
+        )
+        if stored is None:
+            continue
+        _msg, conversation = stored
+        conversation.unread_count = 0
+        conversation.awaiting_reply = False
+        if conversation.status != "open":
+            conversation.status = "open"
+            conversation.closed_at = None
+        await inbox.start_handover(
+            session, conversation, started_by=HandoverStarter.AGENT, reason=BUSINESS_APP_HANDOVER_REASON
+        )
+    return True
+
+
+async def _handle_history(session: AsyncSession, tenant_id: uuid.UUID, value: dict[str, Any]) -> bool:
+    """`history`: chats shared from the WhatsApp Business app at onboarding. Imported
+    as past messages: no unread counts, no assistant replies."""
+    number = await _number_for(session, tenant_id, value)
+    if number is None:
+        return True
+    for item in value.get("history") or []:
+        if item.get("errors"):
+            # 2593109: the business chose not to share its chat history.
+            log.info("business_app_history_not_shared", errors=item.get("errors"))
+            continue
+        for thread in item.get("threads") or []:
+            customer = str(thread.get("id") or "") or None
+            for message in thread.get("messages") or []:
+                outbound = bool(customer) and str(message.get("from") or "") != customer
+                await _record_business_app_message(
+                    session,
+                    tenant_id,
+                    number_id=number.id,
+                    message=message,
+                    customer_wa_id=customer,
+                    customer_bsuid=thread.get("user_id"),
+                    outbound=outbound,
+                    history=True,
+                )
+        meta = item.get("metadata") or {}
+        log.info(
+            "business_app_history_chunk",
+            phase=meta.get("phase"),
+            chunk_order=meta.get("chunk_order"),
+            progress=meta.get("progress"),
+        )
+    return True
+
+
+async def _handle_app_state_sync(session: AsyncSession, tenant_id: uuid.UUID, value: dict[str, Any]) -> bool:
+    """`smb_app_state_sync`: contacts saved in the WhatsApp Business app. Their saved
+    names fill in contacts XploChat has no name for. Removals are not applied: the
+    contact may have chats here."""
+    number = await _number_for(session, tenant_id, value)
+    if number is None:
+        return True
+    for item in value.get("state_sync") or []:
+        if item.get("type") != "contact" or str(item.get("action") or "add") != "add":
+            continue
+        data = item.get("contact") or {}
+        wa_id = conv.normalise_wa_id(data.get("phone_number"))
+        if not wa_id:
+            continue
+        contact = await conv.upsert_contact(session, tenant_id, wa_id=wa_id)
+        name = data.get("full_name") or data.get("first_name")
+        if name and not contact.name:
+            contact.name = str(name)[:200]
+    return True
+
+
 async def _handle_template_status(
     session: AsyncSession, tenant_id: uuid.UUID, account_id: uuid.UUID | None, value: dict[str, Any]
 ) -> None:
@@ -303,6 +466,12 @@ async def process_event(event_id: uuid.UUID, tenant_id: uuid.UUID) -> str:
                 handled = await _handle_messages(session, tenant_id, value, attempts=event.attempts)
                 if not handled:
                     event.last_error = "Status for a message not sent through XploChat."
+            elif event.field == "smb_message_echoes":
+                handled = await _handle_message_echoes(session, tenant_id, value)
+            elif event.field == "history":
+                handled = await _handle_history(session, tenant_id, value)
+            elif event.field == "smb_app_state_sync":
+                handled = await _handle_app_state_sync(session, tenant_id, value)
             elif event.field == "message_template_status_update":
                 await _handle_template_status(session, tenant_id, account.id if account else None, value)
             elif event.field == "template_category_update":

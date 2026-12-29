@@ -64,8 +64,9 @@ The order and the owners are in META_INTEGRATION.md section 2. Before launch:
       terms URL and data deletion instructions URL (section 6).
 - [ ] Webhook: callback `https://app.xplowhatsapp.com/api/v1/webhooks/whatsapp`, the verify
       token from `.env`, fields `messages`, `account_update`,
-      `message_template_status_update`, `template_category_update` and
-      `phone_number_quality_update`.
+      `message_template_status_update`, `template_category_update`,
+      `phone_number_quality_update`, and for WhatsApp Business app numbers
+      `smb_message_echoes`, `history` and `smb_app_state_sync`.
 - [ ] Facebook Login for Business: an Embedded Signup configuration (its ID in
       `META_EMBEDDED_SIGNUP_CONFIG_ID`), `app.xplowhatsapp.com` in Allowed Domains and
       Valid OAuth Redirect URIs.

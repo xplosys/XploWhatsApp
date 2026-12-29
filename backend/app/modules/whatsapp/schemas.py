@@ -30,8 +30,8 @@ class OnboardingComplete(BaseModel):
     phone_number_id: str | None = Field(default=None, pattern=r"^\d{5,32}$")
     business_id: str | None = Field(default=None, pattern=r"^\d{1,32}$")
     event: str | None = Field(default=None, max_length=64)
-    # The page the sign-up popup was opened from. Meta can bind the code to it, and
-    # then the exchange must name it. Only our own frontend origins are used.
+    # The address the sign-up page returned to. Meta binds the code to it, so the
+    # exchange must name it. Only our own /whatsapp page is accepted.
     redirect_uri: str | None = Field(default=None, max_length=2048)
 
 

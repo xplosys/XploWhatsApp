@@ -472,7 +472,9 @@ async def test_message_retention_and_webhook_payload_cleanup(
             text("UPDATE messages SET created_at = now() - interval '40 days' WHERE body = 'Old message'")
         )
         await s.execute(text("UPDATE webhook_events SET received_at = now() - interval '45 days'"))
-    # No retention set: nothing is removed.
+    # A business that chooses to keep messages (no period): nothing is removed.
+    r = await clinic.put(f"{API}/tenants/current/security", json={"message_retention_days": None})
+    assert r.status_code == 200 and r.json()["message_retention_days"] is None
     result = await sweep()
     assert result["messages_removed"] == 0
     assert result["webhook_events_removed"] >= 2
@@ -483,3 +485,10 @@ async def test_message_retention_and_webhook_payload_cleanup(
     async with app_transaction(tenant_id) as s:
         bodies = (await s.execute(text("SELECT body FROM messages"))).scalars().all()
     assert bodies == ["New message"]
+
+
+async def test_messages_are_kept_30_days_by_default(register: RegisterFn, su_conn: Any) -> None:
+    owner = await register("owner@retention.in", "Retention Clinic")
+    r = await owner.get(f"{API}/tenants/current/security")
+    assert r.json()["message_retention_days"] == 30
+    assert await su_conn.fetchval("SELECT count(*) FROM tenants WHERE message_retention_days IS NULL") == 0

@@ -16,7 +16,7 @@ import { formatDateTime } from "@/lib/locale";
 const PROVIDERS: { value: ProviderKey; label: string }[] = [
   { value: "gemini", label: "Google Gemini" },
   { value: "openai", label: "OpenAI" },
-  { value: "deepseek", label: "DeepSeek" },
+  { value: "groq", label: "Groq" },
 ];
 
 /** The platform-wide model catalogue: which models businesses may pick, and their dated prices. */
