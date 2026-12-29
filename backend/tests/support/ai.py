@@ -203,9 +203,9 @@ class FakeAI:
         embeddings, tokens = [], 0
         for item in body["requests"]:
             assert item["model"] == f"models/{path_model}"
-            config = item["embedContentConfig"]
-            assert config["outputDimensionality"] == DIMENSIONS
-            assert config["taskType"] in ("RETRIEVAL_QUERY", "RETRIEVAL_DOCUMENT")
+            assert "embedContentConfig" not in item  # Gemini ignores it: fields go at the top level
+            assert item["outputDimensionality"] == DIMENSIONS
+            assert item["taskType"] in ("RETRIEVAL_QUERY", "RETRIEVAL_DOCUMENT")
             text = item["content"]["parts"][0]["text"]
             embeddings.append({"values": fake_vector(text, dims or DIMENSIONS)})
             tokens += len(text) // 4 + 1
