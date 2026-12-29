@@ -97,7 +97,16 @@ const MODES: { value: Mode; label: string; icon: React.ReactNode }[] = [
  * menu lines up with; "auto" uses the right edge on phones and the left edge
  * from the md breakpoint up (where the button sits in the sidebar).
  */
-export function ThemeToggle({ className = "", align = "auto" }: { className?: string; align?: "left" | "right" | "auto" }) {
+export function ThemeToggle({
+  className = "",
+  align = "auto",
+  label = false,
+}: {
+  className?: string;
+  align?: "left" | "right" | "auto";
+  /** Show the word "Appearance" beside the icon, as a plain text button (public site header). */
+  label?: boolean;
+}) {
   const { mode, palette, setMode, setPalette } = useAppearance();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -129,7 +138,11 @@ export function ThemeToggle({ className = "", align = "auto" }: { className?: st
         aria-expanded={open}
         aria-label="Appearance"
         title="Appearance"
-        className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface text-ink-2 shadow-[inset_0_0_0_1.5px_var(--xp-line)] hover:text-brand"
+        className={
+          label
+            ? "inline-flex h-10 items-center gap-2 rounded-full px-2 text-sm font-medium text-ink-2 hover:text-ink"
+            : "inline-flex h-10 w-10 items-center justify-center rounded-full bg-surface text-ink-2 shadow-[inset_0_0_0_1.5px_var(--xp-line)] hover:text-brand"
+        }
       >
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M12 22a10 10 0 1 1 10-10c0 2.8-2.2 4-4 4h-2.2a1.8 1.8 0 0 0-1.3 3.1A1.8 1.8 0 0 1 12 22z" />
@@ -138,6 +151,7 @@ export function ThemeToggle({ className = "", align = "auto" }: { className?: st
           <circle cx="15.5" cy="6.5" r="1" fill="currentColor" />
           <circle cx="17.5" cy="10.5" r="1" fill="currentColor" />
         </svg>
+        {label && <span>Appearance</span>}
       </button>
 
       {open && (
