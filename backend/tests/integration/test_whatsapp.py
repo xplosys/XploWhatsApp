@@ -670,6 +670,25 @@ async def test_health_check_detects_revoked_access(
     assert any(i["code"] == "token_invalid" for i in r.json()["health_issues"])
 
 
+async def test_health_check_flags_a_number_taken_off_the_api(
+    connected: tuple[Actor, dict[str, Any]], meta: FakeMeta
+) -> None:
+    owner, account = connected
+    meta.phone_numbers[0]["status"] = "DISCONNECTED"
+    r = await owner.post(f"{API}/whatsapp/accounts/{account['id']}/health-check")
+    assert r.json()["health"] == "warning"
+    meta.phone_numbers[0]["status"] = "CONNECTED"
+    meta.phone_numbers[0]["platform_type"] = "ON_PREMISE"
+    r = await owner.post(f"{API}/whatsapp/accounts/{account['id']}/health-check")
+    assert r.json()["health"] == "warning"
+    assert any(i["code"].startswith("status_off_api_") for i in r.json()["health_issues"])
+    meta.phone_numbers[0]["status"] = "CONNECTED"
+    meta.phone_numbers[0]["platform_type"] = "CLOUD_API"
+    r = await owner.post(f"{API}/whatsapp/accounts/{account['id']}/health-check")
+    assert r.json()["health"] == "ok"
+    assert not any(i["code"].startswith("status_off_api_") for i in r.json()["health_issues"])
+
+
 async def test_account_update_webhook_uninstall(
     connected: tuple[Actor, dict[str, Any]], client: httpx.AsyncClient
 ) -> None:
@@ -931,3 +950,31 @@ async def test_review_command_only_accepts_the_review_business(register: Registe
 
     with pytest.raises(typer.BadParameter):
         await review_owner_business("nobody@example.com")
+
+
+async def test_own_number_command_connects_only_that_number(register: RegisterFn, meta: FakeMeta) -> None:
+    """`connect-own-number` finds the number among the token's accounts, connects it, and
+    leaves a number already on the Cloud API unregistered so its two-step PIN stays."""
+    from app.cli import connect_own_number_async
+
+    meta.phone_numbers[0]["platform_type"] = "CLOUD_API"
+    owner = await register("owner@sunrisedental.in", "Sunrise Dental")
+
+    with pytest.raises(typer.BadParameter):
+        await connect_own_number_async("owner@sunrisedental.in", "+91 91234 00000", BUSINESS_TOKEN)
+
+    await connect_own_number_async("owner@sunrisedental.in", "+919876543210", BUSINESS_TOKEN)
+    accounts = (await owner.get(f"{API}/whatsapp/accounts")).json()
+    numbers = [n for a in accounts for n in a["numbers"]]
+    assert [(n["phone_number_id"], n["status"]) for n in numbers] == [(PHONE_NUMBER_ID, "connected")]
+    assert meta.subscribed and meta.registered == {}
+
+
+async def test_own_number_command_registers_a_number_not_yet_on_cloud_api(
+    register: RegisterFn, meta: FakeMeta
+) -> None:
+    from app.cli import connect_own_number_async
+
+    await register("owner@sunrisedental.in", "Sunrise Dental")
+    await connect_own_number_async("owner@sunrisedental.in", "+91 98765 43210", BUSINESS_TOKEN)
+    assert list(meta.registered) == [PHONE_NUMBER_ID]

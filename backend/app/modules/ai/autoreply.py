@@ -47,6 +47,9 @@ from app.modules.conversations.models import (
 from app.modules.knowledge import retrieval
 from app.modules.policy.engine import service_window_open
 from app.modules.tenants.models import Tenant
+from app.modules.whatsapp import service as wa
+from app.modules.whatsapp.graph import GraphClient
+from app.modules.whatsapp.models import CredentialKind, WhatsAppAccount, WhatsAppNumber
 from app.workers.dispatch import AI_AUTO_REPLY, CONVERSATION_SUMMARY, dispatch
 
 log = structlog.get_logger(__name__)
@@ -76,6 +79,8 @@ async def schedule_after_inbound(session: AsyncSession, tenant_id: uuid.UUID, me
     if assistant is None or not assistant.auto_reply_enabled or assistant.active_version is None:
         return
     delay = get_settings().ai_reply_debounce_seconds
+    # "typing…" right away, without waiting for the debounce or the AI worker.
+    run_after_commit(session, lambda: _show_typing(tenant_id, conversation.number_id, message.id))
     run_after_commit(
         session,
         lambda: dispatch(AI_AUTO_REPLY, conversation.id, tenant_id, message.id, countdown=delay),
@@ -443,6 +448,27 @@ ACCOUNT_BLOCKS = frozenset({"account_needs_reconnect", "account_not_connected", 
 def _hits(outcome: Outcome) -> int | None:
     hits = (outcome.retrieval or {}).get("hits")
     return hits if isinstance(hits, int) else None
+
+
+async def _show_typing(tenant_id: uuid.UUID, number_id: uuid.UUID, trigger_id: uuid.UUID) -> None:
+    """Best effort: the customer sees blue ticks and "typing…" while the reply is made."""
+    try:
+        async with app_transaction(tenant_id) as session:
+            message = await session.get(Message, trigger_id)
+            number = await session.get(WhatsAppNumber, number_id)
+            if message is None or not message.wa_message_id or number is None:
+                return
+            account = await session.get(WhatsAppAccount, number.account_id)
+            if account is None:
+                return
+            token = await wa.read_credential(session, account, CredentialKind.BUSINESS_TOKEN)
+            phone_number_id, wa_message_id = number.phone_number_id, message.wa_message_id
+        if token is None:
+            return
+        async with GraphClient() as graph:
+            await graph.show_typing(token, phone_number_id, wa_message_id)
+    except Exception as exc:  # never let the indicator cost the reply
+        log.info("ai_typing_indicator_failed", error=str(exc)[:200])
 
 
 async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uuid.UUID) -> str:

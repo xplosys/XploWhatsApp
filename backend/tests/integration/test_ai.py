@@ -20,6 +20,7 @@ from app.cli import _create_super_admin
 from app.db.session import admin_transaction, app_transaction, drain_after_commit
 from app.modules.ai.models import AIModel, AIModelPrice, UsageRecord
 from app.modules.conversations.models import Conversation, Message
+from app.modules.whatsapp.graph import GraphClient, GraphError
 from app.workers.dispatch import AI_AUTO_REPLY, DISPATCHED, PROCESS_WEBHOOK_EVENT, SEND_OUTBOX_JOB
 from tests.conftest import META_APP_ID, META_APP_SECRET, PASSWORD, Actor, RegisterFn
 from tests.integration.test_whatsapp import connect
@@ -334,6 +335,15 @@ async def test_inbound_message_gets_grounded_ai_reply(
     assert msg.body.startswith("Hi Priya!") and msg.status == "accepted"
     assert msg.ai_provenance["provider"] == "openai" and msg.ai_provenance["model"] == "gpt-test-mini"
     assert meta.sent[-1]["text"]["body"] == msg.body
+    # The customer saw blue ticks and "typing…" while the reply was made.
+    assert meta.typing == [
+        {
+            "messaging_product": "whatsapp",
+            "status": "read",
+            "message_id": "wamid.IN0001",
+            "typing_indicator": {"type": "text"},
+        }
+    ]
 
     [call] = ai.calls("openai")
     assert "Sunrise Dental" in call["instructions"] and "₹800" in call["instructions"]
@@ -590,13 +600,27 @@ async def test_running_the_same_job_twice_sends_one_reply(
     assert len(await ai_messages(clinic.tenant_id)) == 1
 
 
+async def test_typing_indicator_failure_never_blocks_the_reply(
+    clinic: Actor, client: httpx.AsyncClient, ai: FakeAI, meta: FakeMeta, monkeypatch: Any
+) -> None:
+    async def broken(*_: Any) -> None:
+        raise GraphError("Typing indicator is not available.")
+
+    monkeypatch.setattr(GraphClient, "show_typing", broken)
+    await setup_assistant(clinic, config())
+    ai.reply("openai", "We're open Mon-Sat 9am to 7pm.")
+    assert await deliver(client, inbound_text("When are you open?")) == ["processed", "replied", "done"]
+    assert meta.typing == [] and meta.sent[-1]["text"]["body"] == "We're open Mon-Sat 9am to 7pm."
+
+
 async def test_no_automatic_reply_when_not_allowed(
-    clinic: Actor, client: httpx.AsyncClient, ai: FakeAI, plan_limits: Any
+    clinic: Actor, client: httpx.AsyncClient, ai: FakeAI, meta: FakeMeta, plan_limits: Any
 ) -> None:
     await setup_assistant(clinic, config())
     # STOP is a consent keyword, not a question.
     await deliver(client, inbound_text("STOP"))
     assert await ai_messages(clinic.tenant_id) == [] and ai.calls("openai") == []
+    assert meta.typing == []  # no "typing…" when no reply is coming
     await deliver(client, inbound_text("START", wamid="wamid.IN0002"))
     assert await ai_messages(clinic.tenant_id) == []
 

@@ -196,7 +196,15 @@ def generate_secrets() -> None:
 
 
 async def _connect_test_number(
-    owner_email: str, waba_id: str, phone_number_id: str, token: str, *, review_test_number: bool = False
+    owner_email: str,
+    waba_id: str,
+    phone_number_id: str,
+    token: str,
+    *,
+    review_test_number: bool = False,
+    own_number: bool = False,
+    register: bool = False,
+    via: str = "cli_test_number",
 ) -> str:
     from app.db.session import admin_transaction, app_transaction
     from app.modules.audit.service import record
@@ -229,8 +237,9 @@ async def _connect_test_number(
             token,
             waba_id,
             phone_number_id,
-            register=False,
+            register=register,
             review_test_number=review_test_number,
+            own_number=own_number,
         )
         await record(
             session,
@@ -239,7 +248,7 @@ async def _connect_test_number(
             actor_user_id=user_id,
             target_type="whatsapp_account",
             target_id=account.id,
-            details={"waba_id": waba_id, "phone_number_id": phone_number_id, "via": "cli_test_number"},
+            details={"waba_id": waba_id, "phone_number_id": phone_number_id, "via": via},
         )
         return account.name or waba_id
 
@@ -308,6 +317,88 @@ async def connect_review_test_number_async(owner_email: str, token: str) -> str:
         raise typer.BadParameter(f'{owner_email} does not own a business named "{REVIEW_BUSINESS_NAME}".')
     return await _connect_test_number(
         owner_email, REVIEW_TEST_WABA_ID, REVIEW_TEST_PHONE_NUMBER_ID, token, review_test_number=True
+    )
+
+
+def phone_digits(value: str | None) -> str:
+    return "".join(ch for ch in (value or "") if ch.isdigit())
+
+
+async def find_own_number(token: str, phone: str) -> tuple[str, str, bool]:
+    """Find `phone` among the WhatsApp accounts this token was granted.
+
+    Returns (waba_id, phone_number_id, register). The token must name its accounts, as a
+    system user token assigned to the WhatsApp account does; exactly one number must match.
+    `register` is False for a number already on the Cloud API, so its existing
+    two-step PIN is left alone."""
+    from app.modules.whatsapp.graph import GraphClient, GraphError
+
+    want = phone_digits(phone)
+    if len(want) < 8:
+        raise typer.BadParameter("Give the full number with country code, for example +919122206144.")
+    async with GraphClient() as graph:
+        try:
+            info = await graph.debug_token(token)
+        except GraphError as exc:
+            raise typer.BadParameter(f"Meta could not check the token: {exc.message}") from exc
+        if not info.is_valid:
+            raise typer.BadParameter("Meta says this token is not valid.")
+        granted = sorted(info.targets_for("whatsapp_business_management"))
+        if not granted:
+            raise typer.BadParameter(
+                "The token does not list any WhatsApp account. Create a system user token "
+                "with the WhatsApp account assigned to that system user."
+            )
+        matches: list[tuple[str, dict[str, Any]]] = []
+        for waba_id in granted:
+            try:
+                numbers = await graph.list_phone_numbers(token, waba_id)
+            except GraphError as exc:
+                raise typer.BadParameter(f"Meta refused to list numbers of {waba_id}: {exc.message}") from exc
+            matches += [(waba_id, n) for n in numbers if phone_digits(n.get("display_phone_number")) == want]
+        if len(matches) != 1:
+            raise typer.BadParameter(
+                f"{phone} is not in the WhatsApp accounts this token can use ({', '.join(granted)})."
+                if not matches
+                else f"{phone} appears {len(matches)} times; expected once."
+            )
+        waba_id, number = matches[0]
+        phone_number_id = str(number["id"])
+        try:
+            on_business_app = await graph.is_on_business_app(token, phone_number_id)
+        except GraphError:
+            on_business_app = False
+    # A Business app (coexistence) number goes through the sign-up path, which detects it
+    # and never calls /register. A number not yet on the Cloud API needs registering.
+    register = on_business_app or number.get("platform_type") != "CLOUD_API"
+    return waba_id, phone_number_id, register
+
+
+@cli.command("connect-own-number")
+def connect_own_number(owner_email: str, phone: str) -> None:
+    """Works on the live server: connect a number you already run on the WhatsApp Cloud
+    API (it shows as Connected in WhatsApp Manager) to the business this person owns,
+    when Embedded Signup will not offer it. The token is a system user token for this
+    Meta app with the WhatsApp account assigned; it is typed at the prompt and never
+    printed or logged. Only that exact number is connected."""
+    token = getpass.getpass("System user access token (never shown again): ").strip()
+    if not token:
+        raise typer.BadParameter("No token given.")
+    name = asyncio.run(connect_own_number_async(owner_email, phone, token))
+    typer.echo(f"Connected {phone} ({name}). Automatic replies use it as soon as the assistant is on.")
+
+
+async def connect_own_number_async(owner_email: str, phone: str, token: str) -> str:
+    """Find the number with the token, then connect it to the owner's single business."""
+    waba_id, phone_number_id, register = await find_own_number(token, phone)
+    return await _connect_test_number(
+        owner_email,
+        waba_id,
+        phone_number_id,
+        token,
+        own_number=True,
+        register=register,
+        via="cli_own_number",
     )
 
 
