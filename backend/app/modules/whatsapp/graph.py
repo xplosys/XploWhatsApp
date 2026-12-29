@@ -266,6 +266,21 @@ class GraphClient:
             raise GraphError("Meta accepted the request but returned no message ID.")
         return str(messages[0]["id"])
 
+    async def show_typing(self, token: str, phone_number_id: str, wa_message_id: str) -> None:
+        """Mark the customer's message read and show "typing…" in their chat. WhatsApp
+        hides it when the reply arrives, or after about 25 seconds."""
+        await self._request(
+            "POST",
+            f"/{phone_number_id}/messages",
+            token=token,
+            json={
+                "messaging_product": "whatsapp",
+                "status": "read",
+                "message_id": wa_message_id,
+                "typing_indicator": {"type": "text"},
+            },
+        )
+
     # ---- Templates -----------------------------------------------------------
 
     async def iter_templates(

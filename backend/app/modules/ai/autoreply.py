@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import uuid
 from dataclasses import dataclass, field
@@ -47,6 +48,9 @@ from app.modules.conversations.models import (
 from app.modules.knowledge import retrieval
 from app.modules.policy.engine import service_window_open
 from app.modules.tenants.models import Tenant
+from app.modules.whatsapp import service as wa
+from app.modules.whatsapp.graph import GraphClient
+from app.modules.whatsapp.models import CredentialKind, WhatsAppAccount, WhatsAppNumber
 from app.workers.dispatch import AI_AUTO_REPLY, CONVERSATION_SUMMARY, dispatch
 
 log = structlog.get_logger(__name__)
@@ -445,6 +449,27 @@ def _hits(outcome: Outcome) -> int | None:
     return hits if isinstance(hits, int) else None
 
 
+async def _show_typing(tenant_id: uuid.UUID, number_id: uuid.UUID, trigger_id: uuid.UUID) -> None:
+    """Best effort: the customer sees blue ticks and "typing…" while the reply is made."""
+    try:
+        async with app_transaction(tenant_id) as session:
+            message = await session.get(Message, trigger_id)
+            number = await session.get(WhatsAppNumber, number_id)
+            if message is None or not message.wa_message_id or number is None:
+                return
+            account = await session.get(WhatsAppAccount, number.account_id)
+            if account is None:
+                return
+            token = await wa.read_credential(session, account, CredentialKind.BUSINESS_TOKEN)
+            phone_number_id, wa_message_id = number.phone_number_id, message.wa_message_id
+        if token is None:
+            return
+        async with GraphClient() as graph:
+            await graph.show_typing(token, phone_number_id, wa_message_id)
+    except Exception as exc:  # never let the indicator cost the reply
+        log.info("ai_typing_indicator_failed", error=str(exc)[:200])
+
+
 async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uuid.UUID) -> str:
     redis = get_redis()
     lock_key = f"ai_reply_lock:{conversation_id}"
@@ -458,6 +483,7 @@ async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uu
             prepared = await _prepare(session, tenant_id, conversation_id, trigger_id)
         if isinstance(prepared, str):
             return prepared
+        typing = asyncio.create_task(_show_typing(tenant_id, prepared.number_id, trigger_id))
         knowledge, retrieval_info = await _retrieve(tenant_id, conversation_id, prepared)
         outcome = await orchestrator.run(
             prepared.steps,
@@ -471,6 +497,7 @@ async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uu
             feedback_asked=prepared.manners.feedback_asked,
             greet_name=prepared.customer_name if prepared.manners.first_reply else None,
         )
+        await typing  # read receipt first, so it never lands after the reply
         async with app_transaction(tenant_id) as session:
             result = await _deliver(session, tenant_id, conversation_id, trigger_id, prepared, outcome)
         log.info(
