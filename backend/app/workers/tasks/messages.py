@@ -14,9 +14,17 @@ log = structlog.get_logger(__name__)
 
 @celery_app.task(name="app.workers.tasks.messages.process_webhook_event")
 def process_webhook_event(event_id: str, tenant_id: str) -> str:
+    from app.db.session import drain_after_commit
     from app.modules.webhooks.processor import process_event
 
-    return run_async(process_event(uuid.UUID(event_id), uuid.UUID(tenant_id)))
+    async def run() -> str:
+        result = await process_event(uuid.UUID(event_id), uuid.UUID(tenant_id))
+        # Finish the after-commit work (job dispatch, "typing…") before the task ends:
+        # the worker's loop only runs while a task runs.
+        await drain_after_commit()
+        return result
+
+    return run_async(run())
 
 
 @celery_app.task(name="app.workers.tasks.messages.send_outbox_job")

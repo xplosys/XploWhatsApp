@@ -12,7 +12,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import dataclasses
 import uuid
 from dataclasses import dataclass, field
@@ -80,6 +79,8 @@ async def schedule_after_inbound(session: AsyncSession, tenant_id: uuid.UUID, me
     if assistant is None or not assistant.auto_reply_enabled or assistant.active_version is None:
         return
     delay = get_settings().ai_reply_debounce_seconds
+    # "typing…" right away, without waiting for the debounce or the AI worker.
+    run_after_commit(session, lambda: _show_typing(tenant_id, conversation.number_id, message.id))
     run_after_commit(
         session,
         lambda: dispatch(AI_AUTO_REPLY, conversation.id, tenant_id, message.id, countdown=delay),
@@ -483,7 +484,6 @@ async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uu
             prepared = await _prepare(session, tenant_id, conversation_id, trigger_id)
         if isinstance(prepared, str):
             return prepared
-        typing = asyncio.create_task(_show_typing(tenant_id, prepared.number_id, trigger_id))
         knowledge, retrieval_info = await _retrieve(tenant_id, conversation_id, prepared)
         outcome = await orchestrator.run(
             prepared.steps,
@@ -497,7 +497,6 @@ async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uu
             feedback_asked=prepared.manners.feedback_asked,
             greet_name=prepared.customer_name if prepared.manners.first_reply else None,
         )
-        await typing  # read receipt first, so it never lands after the reply
         async with app_transaction(tenant_id) as session:
             result = await _deliver(session, tenant_id, conversation_id, trigger_id, prepared, outcome)
         log.info(
