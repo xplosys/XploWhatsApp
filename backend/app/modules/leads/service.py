@@ -8,10 +8,13 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import Forbidden, NotFound, ValidationFailed
+from app.modules.audit.service import record
 from app.modules.conversations.inbox import active_member
+from app.modules.conversations.models import Contact, Conversation
 from app.modules.leads.models import CLOSED_STATUSES, Lead, LeadActivity, LeadStatus
 
 # ISO 4217 code a business in this country most likely quotes prices in. Only a
@@ -142,13 +145,163 @@ async def get_lead(
     return lead
 
 
+def phone_digits(contact: Contact) -> str | None:
+    """The contact's phone number as digits with the country code, e.g. 919812345678."""
+    digits = "".join(ch for ch in (contact.wa_id or contact.phone_e164 or "") if ch.isdigit())
+    return digits or None
+
+
+def _same_text(a: str, b: str) -> bool:
+    return " ".join(a.lower().split()) == " ".join(b.lower().split())
+
+
+async def _lock_identity(session: AsyncSession, tenant_id: uuid.UUID, keys: list[str]) -> None:
+    """Serialise lead capture for the same phone number or email in this business, so two
+    replies at once (say from two business numbers) cannot both open a lead. Locks are
+    taken in a fixed order and released at the end of the transaction."""
+    for key in sorted(set(keys)):
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+            {"key": f"lead:{tenant_id}:{key}"},
+        )
+
+
+async def find_existing(
+    session: AsyncSession, tenant_id: uuid.UUID, contact_id: uuid.UUID, phone: str | None, email: str | None
+) -> Lead | None:
+    """The lead this customer already has: same contact, phone number or email. An open
+    lead wins over a closed one, then the most recently changed."""
+    match = [Lead.contact_id == contact_id]
+    if phone:
+        match.append(Lead.phone == phone)
+    if email:
+        match.append(func.lower(Lead.email) == email.lower())
+    closed = [s.value for s in CLOSED_STATUSES]
+    return (
+        await session.execute(
+            select(Lead)
+            .where(Lead.tenant_id == tenant_id, or_(*match))
+            .order_by(Lead.status.in_(closed), Lead.updated_at.desc(), Lead.id)
+            .limit(1)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+
+
+async def capture_from_ai(
+    session: AsyncSession,
+    conversation: Conversation,
+    *,
+    requirement: str,
+    name: str = "",
+    email: str = "",
+    message_id: uuid.UUID | None = None,
+) -> tuple[str, Lead]:
+    """File what the assistant learned about a customer's interest. One lead per phone
+    number or email: if the customer already has one, the requirement is added to it
+    (a closed lead is reopened as new); otherwise a lead is opened. Returns
+    ("created" | "appended" | "unchanged", lead)."""
+    tenant_id = conversation.tenant_id
+    contact = await session.get(Contact, conversation.contact_id)
+    if contact is None:
+        raise NotFound("Contact not found.", code="contact_not_found")
+    phone = phone_digits(contact)
+    email = email.strip().lower()
+    requirement = " ".join(requirement.split())[:500]
+    name = " ".join(name.split())[:120]
+    await _lock_identity(
+        session,
+        tenant_id,
+        [
+            f"contact:{contact.id}",
+            *([f"phone:{phone}"] if phone else []),
+            *([f"email:{email}"] if email else []),
+        ],
+    )
+    if name and not contact.name:
+        contact.name = name
+    details: dict[str, Any] = {
+        "requirement": requirement,
+        "conversation_id": str(conversation.id),
+        **({"message_id": str(message_id)} if message_id else {}),
+        **({"email": email} if email else {}),
+        **({"name": name} if name else {}),
+    }
+    lead = await find_existing(session, tenant_id, contact.id, phone, email or None)
+    if lead is None:
+        lead = Lead(
+            tenant_id=tenant_id,
+            contact_id=contact.id,
+            conversation_id=conversation.id,
+            title=(requirement or f"Enquiry from {name or contact.profile_name or 'WhatsApp'}")[:200],
+            status=LeadStatus.NEW,
+            source="whatsapp",
+            phone=phone,
+            email=email or None,
+        )
+        session.add(lead)
+        await session.flush()
+        log_activity(
+            session, lead, "created", None, {"status": lead.status, "source": "whatsapp", "by": "ai"}
+        )
+        if requirement:
+            log_activity(session, lead, "requirement", None, details)
+        await record(
+            session,
+            "lead.created",
+            tenant_id=tenant_id,
+            actor_user_id=None,
+            target_type="lead",
+            target_id=lead.id,
+            details={"by": "ai", "conversation_id": str(conversation.id)},
+        )
+        return "created", lead
+
+    changed = False
+    if phone and not lead.phone:
+        lead.phone, changed = phone, True
+    if email and not lead.email:
+        lead.email, changed = email, True
+    if lead.conversation_id is None:
+        lead.conversation_id = conversation.id
+    if requirement and not await _has_requirement(session, lead, requirement):
+        log_activity(session, lead, "requirement", None, details)
+        if lead.status in CLOSED_STATUSES:
+            # A new request from a customer whose lead was won or lost is new business.
+            log_activity(session, lead, "status_changed", None, {"from": lead.status, "to": LeadStatus.NEW})
+            lead.status, lead.closed_at = LeadStatus.NEW, None
+        changed = True
+    if not changed:
+        return "unchanged", lead
+    lead.updated_at = func.now()
+    return "appended", lead
+
+
+async def _has_requirement(session: AsyncSession, lead: Lead, requirement: str) -> bool:
+    """Whether this requirement is already on the lead (the title or a recent entry)."""
+    if _same_text(lead.title, requirement):
+        return True
+    recent = (
+        await session.execute(
+            select(LeadActivity.data)
+            .where(LeadActivity.lead_id == lead.id, LeadActivity.type == "requirement")
+            .order_by(LeadActivity.created_at.desc())
+            .limit(20)
+        )
+    ).scalars()
+    return any(_same_text(str(d.get("requirement") or ""), requirement) for d in recent)
+
+
 __all__ = [
     "LeadStatus",
+    "capture_from_ai",
     "check_owner",
     "clean_currency",
     "default_currency",
+    "find_existing",
     "get_lead",
     "log_activity",
+    "phone_digits",
     "set_status",
     "set_value",
 ]

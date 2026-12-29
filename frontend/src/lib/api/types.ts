@@ -331,6 +331,8 @@ export interface Lead {
   title: string;
   status: LeadStatus;
   source: "whatsapp" | "manual";
+  phone: string | null;
+  email: string | null;
   value: string | null;
   currency: string | null;
   contact: { id: string; name: string | null; phone_e164: string | null };
@@ -344,7 +346,7 @@ export interface Lead {
 
 export interface LeadActivity {
   id: string;
-  type: "created" | "status_changed" | "owner_changed" | "value_changed" | "title_changed" | "note";
+  type: "created" | "status_changed" | "owner_changed" | "value_changed" | "title_changed" | "note" | "requirement";
   data: Record<string, string | null>;
   actor: UserRef | null;
   created_at: string;
@@ -452,6 +454,7 @@ export interface AssistantConfig {
   greet_by_name?: boolean;
   /** Once a query is answered, wrap up politely, ask for feedback and close the conversation. */
   closing_enabled?: boolean;
+  lead_capture_enabled?: boolean;
   primary: ModelChoice;
   fallbacks: ModelChoice[];
 }

@@ -389,7 +389,7 @@ function LeadPanel({
   return (
     <Card
       title={lead.title}
-      description={`${lead.contact.name ?? lead.contact.phone_e164 ?? "WhatsApp user"} · ${lead.source === "whatsapp" ? "From WhatsApp" : "Added by hand"} · created ${formatDate(lead.created_at)}`}
+      description={`${lead.contact.name ?? lead.contact.phone_e164 ?? "WhatsApp user"}${lead.email ? ` · ${lead.email}` : ""} · ${lead.source === "whatsapp" ? "From WhatsApp" : "Added by hand"} · created ${formatDate(lead.created_at)}`}
       actions={<Badge tone={leadStatus(lead.status).tone}>{leadStatus(lead.status).label}</Badge>}
     >
       <form
@@ -489,7 +489,10 @@ function describe(a: LeadActivity, members: Member[]): string {
   const status = (s: string | null) => (s ? leadStatus(s as LeadStatus).label : "—");
   switch (a.type) {
     case "created":
+      if (a.data.by === "ai") return "Created by the AI assistant from WhatsApp";
       return `Created (${a.data.source === "whatsapp" ? "from WhatsApp" : "by hand"})`;
+    case "requirement":
+      return `Customer asked: ${a.data.requirement ?? ""}${a.data.email ? ` (email ${a.data.email})` : ""}`;
     case "status_changed":
       return `Status ${status(a.data.from)} → ${status(a.data.to)}`;
     case "owner_changed":

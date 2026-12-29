@@ -23,7 +23,7 @@ from app.modules.ai.catalogue import CallRecord
 from app.modules.ai.models import ModelKind
 from app.modules.ai.prompt import REPLY_SCHEMA, Passage, customer_text, grounding_text, system_prompt
 from app.modules.ai.providers.base import GenerateRequest, ProviderError, ProviderTimeout, Turn, Usage
-from app.modules.ai.validator import BookingRequest, Feedback, validate
+from app.modules.ai.validator import BookingRequest, Feedback, LeadCapture, validate
 
 
 class BookingPrompt(Protocol):
@@ -69,6 +69,8 @@ class Outcome:
     # said about the service, if anything.
     closing: str = "none"
     feedback: Feedback | None = None
+    # A sales lead the assistant spotted (only when the business turned lead capture on).
+    lead: LeadCapture | None = None
 
     def provenance(self) -> dict[str, object]:
         extra: dict[str, object] = {}
@@ -231,6 +233,7 @@ async def _run(
                     attempts=attempts,
                     sources=sources,
                     retrieval=retrieval,
+                    lead=verdict.lead if config.lead_capture_enabled else None,
                 )
             return Outcome(
                 "reply",
@@ -245,6 +248,7 @@ async def _run(
                 verdict.booking if booking is not None else None,
                 closing=verdict.closing if config.closing_enabled else "none",
                 feedback=verdict.feedback,
+                lead=verdict.lead if config.lead_capture_enabled else None,
             )
     return Outcome(
         "handover",

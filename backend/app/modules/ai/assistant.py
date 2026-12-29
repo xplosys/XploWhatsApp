@@ -52,6 +52,10 @@ class AssistantConfig(BaseModel):
         default=True,
         description="Once a query is answered, wrap up politely, ask for feedback and close it.",
     )
+    lead_capture_enabled: bool = Field(
+        default=True,
+        description="Open a lead when a customer shows interest, or add to their existing lead.",
+    )
     primary: ModelChoice
     fallbacks: list[ModelChoice] = Field(default_factory=list, max_length=3)
 

@@ -45,6 +45,7 @@ from app.modules.conversations.models import (
     SenderType,
 )
 from app.modules.knowledge import retrieval
+from app.modules.leads import service as leads
 from app.modules.policy.engine import service_window_open
 from app.modules.tenants.models import Tenant
 from app.workers.dispatch import AI_AUTO_REPLY, CONVERSATION_SUMMARY, dispatch
@@ -338,6 +339,8 @@ async def _deliver(
     provenance.pop("closing", None)
     if closing != "none":
         provenance["closing"] = closing
+    if outcome.lead is not None:
+        provenance["lead"] = await _capture_lead(session, conversation, trigger_id, outcome)
     text = outcome.text
     # Booking and the message that reports it stand or fall together: if the message
     # cannot be queued, the appointment is not kept either.
@@ -417,6 +420,30 @@ async def _deliver(
     if isinstance(booking, dict):
         return f"booking:{booking['result']}"
     return f"closed:{closing}" if closing != "none" else "replied"
+
+
+async def _capture_lead(
+    session: AsyncSession, conversation: Conversation, trigger_id: uuid.UUID, outcome: Outcome
+) -> dict[str, object]:
+    """File the lead the assistant spotted. It never stops the reply: if filing fails,
+    the reply still goes out and the failure is logged."""
+    assert outcome.lead is not None
+    savepoint = await session.begin_nested()
+    try:
+        result, lead = await leads.capture_from_ai(
+            session,
+            conversation,
+            requirement=outcome.lead.requirement,
+            name=outcome.lead.name,
+            email=outcome.lead.email,
+            message_id=trigger_id,
+        )
+    except Exception:
+        await savepoint.rollback()
+        log.exception("ai_lead_capture_failed", conversation_id=str(conversation.id))
+        return {"result": "failed"}
+    await savepoint.commit()
+    return {"result": result, "lead_id": str(lead.id)}
 
 
 def _closing(outcome: Outcome, prepared: Prepared, conversation: Conversation) -> str:

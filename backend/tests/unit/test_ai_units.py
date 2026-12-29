@@ -190,3 +190,33 @@ def test_groq_response_parsing() -> None:
         parse_groq({"choices": [{"message": {"content": "{"}, "finish_reason": "length"}]}, "m")
     with pytest.raises(ProviderIncomplete):
         parse_groq({"choices": []}, "m")
+
+
+def test_lead_capture_parsing() -> None:
+    import json as _json
+
+    def lead(customer: str, **fields: object) -> object:
+        raw = _json.dumps({"reply": "Noted.", "needs_human": False, "out_of_scope": False, "lead": fields})
+        return validate(raw, max_chars=500, grounding="", customer=customer).lead
+
+    said = "I'm Anil, need 50 kg rice weekly. Mail me at Anil@Shop.in"
+    got = lead(
+        said, capture=True, requirement="  Needs 50 kg\nrice weekly ", name="Anil", email="anil@shop.in"
+    )
+    assert got is not None and got.requirement == "Needs 50 kg rice weekly"
+    assert got.name == "Anil" and got.email == "anil@shop.in"
+    # Only an email the customer wrote is kept.
+    got = lead(said, capture=True, requirement="Rice", email="other@shop.in")
+    assert got is not None and got.email == ""
+    assert lead(said, capture=False, requirement="Rice") is None
+    assert lead(said, capture=True, requirement="", email="") is None
+    assert lead(said, capture="yes", requirement="Rice") is None
+    # An unrelated request is never a lead.
+    raw = _json.dumps(
+        {
+            "reply": "I can only help with Shop.",
+            "out_of_scope": True,
+            "lead": {"capture": True, "requirement": "x"},
+        }
+    )
+    assert validate(raw, max_chars=500, grounding="", customer=said).lead is None
