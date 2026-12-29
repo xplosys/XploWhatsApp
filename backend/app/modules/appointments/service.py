@@ -411,6 +411,29 @@ def confirmation_block(
     return "\n".join(lines)
 
 
+ALREADY_BOOKED_QUESTION = (
+    "Would you like to book another appointment, for example for a different reason, "
+    "or is there anything else I can help you with?"
+)
+
+
+def already_booked_text(appt: Appointment, resource: BookableResource, tz: ZoneInfo) -> str:
+    """What the customer gets when they ask for an appointment they already have."""
+    return "\n".join(
+        [
+            "This appointment is already booked for you, so I haven't booked it again.",
+            "",
+            "*Appointment already booked*",
+            f"With: {resource_label(resource)}",
+            f"When: {when(appt.starts_at, tz)}",
+            f"Patient: {appt.patient_name}",
+            f"Reference: *{appt.reference}*",
+            "",
+            ALREADY_BOOKED_QUESTION,
+        ]
+    )
+
+
 def cancelled_block(appt: Appointment, resource: BookableResource, tz: ZoneInfo) -> str:
     return "\n".join(
         [
@@ -703,6 +726,10 @@ async def apply_ai_action(
         "appointment_id": str(appt.id),
         "reference": appt.reference,
     }
+    if not created:
+        # The customer already holds exactly this appointment. Saying "done" again would
+        # read as a second booking, so say it is already booked and ask what they need.
+        return ActionResult(True, already_booked_text(appt, resource, tz), details)
     text = confirmation_block(appt, resource, tz, settings)
     if old is not None:
         details["result"] = "rescheduled"
