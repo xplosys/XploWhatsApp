@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import dataclasses
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -194,6 +195,22 @@ async def _manners(session: AsyncSession, conversation_id: uuid.UUID) -> Manners
     return Manners(feedback_asked=asked is not None, first_reply=sent is None)
 
 
+class Stopwatch:
+    """Milliseconds spent in each step of one reply, for the `ai_auto_reply` log line."""
+
+    def __init__(self) -> None:
+        self.started = self._last = time.perf_counter()
+        self.ms: dict[str, int] = {}
+
+    def lap(self, step: str) -> None:
+        now = time.perf_counter()
+        self.ms[step] = self.ms.get(step, 0) + round((now - self._last) * 1000)
+        self._last = now
+
+    def total_ms(self) -> int:
+        return round((time.perf_counter() - self.started) * 1000)
+
+
 @dataclass
 class Prepared:
     config: AssistantConfig
@@ -242,8 +259,13 @@ async def _hand_over(
 
 
 async def _prepare(
-    session: AsyncSession, tenant_id: uuid.UUID, conversation_id: uuid.UUID, trigger_id: uuid.UUID
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    trigger_id: uuid.UUID,
+    clock: Stopwatch | None = None,
 ) -> Prepared | str:
+    clock = clock or Stopwatch()
     conversation = await session.get(Conversation, conversation_id, with_for_update=True)
     if conversation is None:
         return "missing"
@@ -271,22 +293,32 @@ async def _prepare(
         conversation.needs_human = True
         log.info("ai_quota_reached", tenant_id=str(tenant_id), limit=limit)
         return "quota_exceeded"
+    clock.lap("checks")
     turns = await history(session, conversation_id)
     if not turns:
         return "nothing_to_answer"
     tenant = await session.get(Tenant, tenant_id)
     assert tenant is not None
+    clock.lap("history")
+    steps = await orchestrator.prepare_chain(session, tenant_id, config)
+    clock.lap("chain")
+    knowledge = await retrieval.plan_for(session, tenant_id)
+    clock.lap("knowledge_plan")
+    booking = await appointments.ai_context(session, tenant, conversation.contact_id)
+    clock.lap("booking")
+    manners = await _manners(session, conversation_id)
+    clock.lap("manners")
     return Prepared(
         config=config,
-        steps=await orchestrator.prepare_chain(session, tenant_id, config),
+        steps=steps,
         turns=turns,
         business_name=tenant.name,
         default_language=tenant.default_language or "en",
         number_id=conversation.number_id,
         contact_id=conversation.contact_id,
-        retrieval=await retrieval.plan_for(session, tenant_id),
-        booking=await appointments.ai_context(session, tenant, conversation.contact_id),
-        manners=await _manners(session, conversation_id),
+        retrieval=knowledge,
+        booking=booking,
+        manners=manners,
         customer_name=contact.name or contact.profile_name,
     )
 
@@ -446,6 +478,7 @@ def _hits(outcome: Outcome) -> int | None:
 
 
 async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uuid.UUID) -> str:
+    clock = Stopwatch()
     redis = get_redis()
     lock_key = f"ai_reply_lock:{conversation_id}"
     token = uuid.uuid4().hex
@@ -453,12 +486,21 @@ async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uu
         # Another reply for this conversation is running; look again shortly.
         await dispatch(AI_AUTO_REPLY, conversation_id, tenant_id, trigger_id, countdown=BUSY_RETRY_SECONDS)
         return "busy"
+    clock.lap("lock")
     try:
         async with app_transaction(tenant_id) as session:
-            prepared = await _prepare(session, tenant_id, conversation_id, trigger_id)
+            prepared = await _prepare(session, tenant_id, conversation_id, trigger_id, clock)
+        clock.lap("prepare_commit")
         if isinstance(prepared, str):
+            log.info(
+                "ai_auto_reply_skipped",
+                conversation_id=str(conversation_id),
+                result=prepared,
+                total_ms=clock.total_ms(),
+            )
             return prepared
         knowledge, retrieval_info = await _retrieve(tenant_id, conversation_id, prepared)
+        clock.lap("knowledge_search")
         outcome = await orchestrator.run(
             prepared.steps,
             prepared.config,
@@ -471,8 +513,10 @@ async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uu
             feedback_asked=prepared.manners.feedback_asked,
             greet_name=prepared.customer_name if prepared.manners.first_reply else None,
         )
+        clock.lap("model")
         async with app_transaction(tenant_id) as session:
             result = await _deliver(session, tenant_id, conversation_id, trigger_id, prepared, outcome)
+        clock.lap("deliver")
         log.info(
             "ai_auto_reply",
             conversation_id=str(conversation_id),
@@ -480,6 +524,8 @@ async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uu
             reason=outcome.reason,
             provider=outcome.provider,
             model=outcome.model,
+            total_ms=clock.total_ms(),
+            timings_ms=clock.ms,
         )
         return result
     finally:

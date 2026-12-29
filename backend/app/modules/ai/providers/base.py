@@ -13,6 +13,7 @@ from typing import Any, Literal, Protocol
 import httpx
 
 from app.core.config import get_settings
+from app.core.http import pooled_transport
 
 Role = Literal["user", "assistant"]
 
@@ -161,7 +162,7 @@ def http_client(base_url: str, headers: dict[str, str]) -> httpx.AsyncClient:
         base_url=base_url,
         headers=headers,
         timeout=httpx.Timeout(timeout, connect=min(10.0, timeout)),
-        transport=_transport_override,
+        transport=_transport_override or pooled_transport(),
     )
 
 
