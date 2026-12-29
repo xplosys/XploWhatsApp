@@ -205,11 +205,12 @@ class FakeAI:
         embeddings, tokens = [], 0
         for item in body["requests"]:
             assert item["model"] == f"models/{path_model}"
-            config = item["embedContentConfig"]
-            assert config["outputDimensionality"] == DIMENSIONS
-            assert config["taskType"] in ("RETRIEVAL_QUERY", "RETRIEVAL_DOCUMENT")
+            # Like the real API: fields Gemini doesn't know are ignored, so a missing
+            # outputDimensionality gives the full 3072 dimensions.
+            assert item.get("taskType") in ("RETRIEVAL_QUERY", "RETRIEVAL_DOCUMENT")
             text = item["content"]["parts"][0]["text"]
-            embeddings.append({"values": fake_vector(text, dims or DIMENSIONS)})
+            size = dims or item.get("outputDimensionality") or 3072
+            embeddings.append({"values": fake_vector(text, size)})
             tokens += len(text) // 4 + 1
         return httpx.Response(
             200, json={"embeddings": embeddings, "usageMetadata": {"promptTokenCount": tokens}}

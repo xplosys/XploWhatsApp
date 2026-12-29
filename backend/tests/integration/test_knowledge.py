@@ -791,10 +791,10 @@ async def test_changing_the_embedding_model_reindexes_then_switches(
     assert vectors == await chunk_count(owner.tenant_id)
 
     gemini = ai.embed_calls("gemini")
-    assert gemini[-1]["requests"][0]["embedContentConfig"]["taskType"] == "RETRIEVAL_DOCUMENT"
+    assert gemini[-1]["requests"][0]["taskType"] == "RETRIEVAL_DOCUMENT"
     r = await owner.post(f"{K}/search", json={"query": "teeth whitening"})
     assert r.json()["status"] == "ok" and r.json()["passages"][0]["used"] is True
-    assert ai.embed_calls("gemini")[-1]["requests"][0]["embedContentConfig"]["taskType"] == "RETRIEVAL_QUERY"
+    assert ai.embed_calls("gemini")[-1]["requests"][0]["taskType"] == "RETRIEVAL_QUERY"
 
     r = await owner.post(f"{K}/settings/reindex")
     assert r.status_code == 422 and r.json()["error"]["code"] == "nothing_to_reindex"
