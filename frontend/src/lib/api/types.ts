@@ -403,6 +403,8 @@ export interface ChatMessage {
     closing?: "wrap_up" | "goodbye";
     /** What the customer said when asked for feedback. */
     feedback?: { rating: number | null; comment: string };
+    /** "handover_ack": the automatic acknowledgement sent while a person has the conversation. */
+    kind?: "handover_ack";
   } | null;
 }
 
@@ -446,6 +448,11 @@ export interface AssistantConfig {
   tone: "friendly" | "professional" | "concise";
   reply_language: "match_customer" | "business_default";
   handover_message: string;
+  /** While a person has the conversation, acknowledge a customer who writes again. */
+  handover_ack_enabled?: boolean;
+  handover_ack_message?: string;
+  /** At most one acknowledgement in this many minutes (0: every message). */
+  handover_ack_cooldown_minutes?: number;
   max_reply_chars: number;
   summary_on_handover: boolean;
   /** Greet the customer by name in the first reply of a conversation. */
