@@ -6,6 +6,12 @@ words), never ids, phone numbers or tenant names, so the series count stays boun
 When PROMETHEUS_MULTIPROC_DIR is set (several uvicorn workers, or Celery's prefork
 children), every process writes its samples to that directory and the exporter adds
 them up. It must be an empty directory at start: the containers use a tmpfs.
+
+Recording a sample is always best effort. Prometheus writes each process's samples
+to a file named after its PID, so a file left by another user (for example a
+one-off `docker compose exec -u root ... python` in the same container) makes the
+next process with that PID fail with PermissionError. A missing count must never
+cost a customer their reply, a task its result or a request its response.
 """
 
 from __future__ import annotations
@@ -13,8 +19,10 @@ from __future__ import annotations
 import os
 import re
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 
+import structlog
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
     CollectorRegistry,
@@ -26,6 +34,8 @@ from prometheus_client import (
 )
 from prometheus_client import REGISTRY as DEFAULT_REGISTRY
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+log = structlog.get_logger(__name__)
 
 MULTIPROC = bool(os.environ.get("PROMETHEUS_MULTIPROC_DIR"))
 
@@ -86,11 +96,22 @@ def short_task_name(name: str | None) -> str:
     return (name or "unknown").removeprefix("app.workers.tasks.")
 
 
+@contextmanager
+def safely(what: str) -> Iterator[None]:
+    """Wrap a metrics write; log and drop it if it fails."""
+    try:
+        yield
+    except Exception as exc:
+        log.warning("metrics_write_failed", metric=what, error=f"{type(exc).__name__}: {exc}"[:200])
+
+
 def observe_task(name: str | None, seconds: float | None, result: str) -> None:
     task = short_task_name(name)
-    TASKS.labels(task, result).inc()
+    with safely("task"):
+        TASKS.labels(task, result).inc()
     if seconds is not None:
-        TASK_LATENCY.labels(task).observe(seconds)
+        with safely("task_latency"):
+            TASK_LATENCY.labels(task).observe(seconds)
 
 
 def observe_ai(attempts: Iterable[object]) -> None:
@@ -99,12 +120,13 @@ def observe_ai(attempts: Iterable[object]) -> None:
     for a in attempts:
         provider = str(getattr(a, "provider", "unknown"))[:20]
         result = getattr(a, "outcome", "unknown")
-        AI_ATTEMPTS.labels(
-            provider, result if result in ("ok", "invalid", "skipped") else result_label(result)
-        ).inc()
+        label = result if result in ("ok", "invalid", "skipped") else result_label(result)
+        with safely("ai"):
+            AI_ATTEMPTS.labels(provider, label).inc()
         latency = getattr(a, "latency_ms", 0)
         if latency:
-            AI_LATENCY.labels(provider).observe(latency / 1000)
+            with safely("ai_latency"):
+                AI_LATENCY.labels(provider).observe(latency / 1000)
 
 
 def registry() -> CollectorRegistry:
@@ -158,5 +180,8 @@ class MetricsMiddleware:
         finally:
             template = route_template(scope)
             method = scope.get("method", "GET")
-            HTTP_REQUESTS.labels(method, template, str(status)).inc()
-            HTTP_LATENCY.labels(method, template).observe(time.perf_counter() - start)
+            seconds = time.perf_counter() - start
+            with safely("http"):
+                HTTP_REQUESTS.labels(method, template, str(status)).inc()
+            with safely("http_latency"):
+                HTTP_LATENCY.labels(method, template).observe(seconds)
