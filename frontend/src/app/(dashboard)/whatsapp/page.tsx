@@ -19,6 +19,7 @@ import {
   signupRedirectUri,
   startEmbeddedSignup,
 } from "@/lib/meta/embeddedSignup";
+import { launchBusinessAppSignup, preloadFacebookSdk } from "@/lib/meta/businessAppSignup";
 import { placeholderCount, templateFields } from "@/lib/whatsapp/templates";
 
 const STATUS_TONE = {
@@ -73,6 +74,11 @@ export default function WhatsAppPage() {
       .then(apply)
       .catch((err) => setError(errorMessage(err)));
   }, [fetchAll]);
+
+  // The Business app (QR) pop-up must open straight from the click: load Facebook's script early.
+  useEffect(() => {
+    if (config?.enabled && canManage) preloadFacebookSdk(config).catch(() => undefined);
+  }, [config, canManage]);
 
   // Meta sends the browser back here after sign-up. Finish the connection with the code.
   useEffect(() => {
@@ -138,6 +144,41 @@ export default function WhatsAppPage() {
     }
   }
 
+  // WhatsApp Business app numbers: Meta's pop-up, which links the app by QR code.
+  // The pop-up must open straight from the click, so the server session is created
+  // after Meta returns the code (it lasts about 30 seconds).
+  function connectBusinessApp() {
+    if (!config) return;
+    setBusy("connect-app");
+    setError(null);
+    setNotice(null);
+    launchBusinessAppSignup(config)
+      .then(async (outcome) => {
+        if (outcome.kind === "cancelled") {
+          if (outcome.error) setError(outcome.error);
+          return;
+        }
+        const session = await api<{ session_id: string }>("/whatsapp/onboarding/sessions", { method: "POST" });
+        const { info } = outcome;
+        await api("/whatsapp/onboarding/complete", {
+          method: "POST",
+          body: {
+            session_id: session.session_id,
+            code: outcome.code,
+            redirect_uri: signupRedirectUri(),
+            event: info.event || "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING",
+            ...(info.waba_id ? { waba_id: info.waba_id } : {}),
+            ...(info.phone_number_id ? { phone_number_id: info.phone_number_id } : {}),
+            ...(info.business_id ? { business_id: info.business_id } : {}),
+          },
+        });
+        setNotice("WhatsApp Business app connected. Your phone keeps working, and chats also arrive here.");
+        apply(await fetchAll());
+      })
+      .catch((err) => setError(errorMessage(err)))
+      .finally(() => setBusy(null));
+  }
+
   async function showPin(number: WhatsAppNumber) {
     setBusy(`pin-${number.id}`);
     try {
@@ -165,9 +206,19 @@ export default function WhatsAppPage() {
           </p>
         </div>
         {canManage && config.enabled && (
-          <Button onClick={connect} loading={busy === "connect"}>
-            {live.length ? "Connect another number" : "Connect WhatsApp"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              onClick={connectBusinessApp}
+              loading={busy === "connect-app"}
+              title="For a number you use in the WhatsApp Business app. Meta shows a QR code to scan with the app, and the app keeps working."
+            >
+              Connect WhatsApp Business app (QR)
+            </Button>
+            <Button onClick={() => connect()} loading={busy === "connect"}>
+              {live.length ? "Connect another number" : "Connect WhatsApp"}
+            </Button>
+          </div>
         )}
       </header>
 
@@ -190,7 +241,7 @@ export default function WhatsAppPage() {
             description={
               config.enabled
                 ? canManage
-                  ? "Use Connect WhatsApp to sign in with Facebook and choose or add your business number."
+                  ? "Use Connect WhatsApp to sign in with Facebook and choose or add your business number. If the number is in the WhatsApp Business app on your phone, use Connect WhatsApp Business app (QR) instead."
                   : "Ask an owner or admin to connect your business number."
                 : "Once the Meta app is configured, an owner or admin can connect a number here."
             }
@@ -215,7 +266,7 @@ export default function WhatsAppPage() {
                   Meta no longer accepts XploChat&apos;s access to this account, so messages are paused.
                   {canManage && config.enabled && (
                     <span className="ml-2">
-                      <Button variant="secondary" className="py-1" onClick={connect} loading={busy === "connect"}>
+                      <Button variant="secondary" className="py-1" onClick={() => connect()} loading={busy === "connect"}>
                         Reconnect
                       </Button>
                     </span>

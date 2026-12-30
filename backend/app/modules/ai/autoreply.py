@@ -8,6 +8,9 @@
 4. A second transaction re-checks the conversation, records usage, and queues the
    reply through the normal outbox and policy engine. A handover sends the
    business's handover message and turns AI off for that conversation.
+5. While a person has the conversation, a customer who writes again gets the
+   business's acknowledgement ("Our team will reply shortly") instead of an AI
+   answer, at most once per cooldown (`_acknowledge`). No model runs for it.
 """
 
 from __future__ import annotations
@@ -47,6 +50,9 @@ from app.modules.conversations.models import (
 from app.modules.knowledge import retrieval
 from app.modules.policy.engine import service_window_open
 from app.modules.tenants.models import Tenant
+from app.modules.whatsapp import service as wa
+from app.modules.whatsapp.graph import GraphClient
+from app.modules.whatsapp.models import CredentialKind, WhatsAppAccount, WhatsAppNumber
 from app.workers.dispatch import AI_AUTO_REPLY, CONVERSATION_SUMMARY, dispatch
 
 log = structlog.get_logger(__name__)
@@ -70,12 +76,21 @@ MEDIA_LABELS = {
 async def schedule_after_inbound(session: AsyncSession, tenant_id: uuid.UUID, message: Message) -> None:
     """Called in the webhook transaction for each new inbound message."""
     conversation = await session.get(Conversation, message.conversation_id)
-    if conversation is None or not conversation.ai_enabled:
+    if conversation is None:
         return
     assistant = await get_assistant(session, tenant_id)
     if assistant is None or not assistant.auto_reply_enabled or assistant.active_version is None:
         return
     delay = get_settings().ai_reply_debounce_seconds
+    if not conversation.ai_enabled:
+        # A person has the conversation: the job only decides whether to acknowledge.
+        run_after_commit(
+            session,
+            lambda: dispatch(AI_AUTO_REPLY, conversation.id, tenant_id, message.id, countdown=delay),
+        )
+        return
+    # "typing…" right away, without waiting for the debounce or the AI worker.
+    run_after_commit(session, lambda: _show_typing(tenant_id, conversation.number_id, message.id))
     run_after_commit(
         session,
         lambda: dispatch(AI_AUTO_REPLY, conversation.id, tenant_id, message.id, countdown=delay),
@@ -336,6 +351,8 @@ async def _deliver(
     closing = _closing(outcome, prepared, conversation)
     provenance: dict[str, object] = {**outcome.provenance(), "reply_to": str(trigger_id)}
     provenance.pop("closing", None)
+    if outcome.kind == "handover":
+        provenance["handover"] = True
     if closing != "none":
         provenance["closing"] = closing
     text = outcome.text
@@ -419,6 +436,89 @@ async def _deliver(
     return f"closed:{closing}" if closing != "none" else "replied"
 
 
+async def _acknowledge(
+    session: AsyncSession, tenant_id: uuid.UUID, conversation_id: uuid.UUID, trigger_id: uuid.UUID
+) -> str:
+    """A person has the conversation and the customer wrote again: send the business's
+    acknowledgement so they know a member of the team will reply. Not when one of the
+    team, the handover message or an earlier acknowledgement spoke within the cooldown,
+    so a customer waiting for an answer is not told the same thing after every message.
+    It is a fixed text sent as a system message: no model runs and it does not count
+    as an AI reply."""
+    conversation = await session.get(Conversation, conversation_id, with_for_update=True)
+    if conversation is None:
+        return "missing"
+    if conversation.ai_enabled:
+        return "ai_on"
+    if await _latest_inbound_id(session, conversation_id) != trigger_id:
+        return "superseded"
+    acknowledged = await session.scalar(
+        select(Message.id)
+        .where(
+            Message.conversation_id == conversation_id,
+            Message.ai_provenance["kind"].astext == "handover_ack",
+            Message.ai_provenance["reply_to"].astext == str(trigger_id),
+        )
+        .limit(1)
+    )
+    if acknowledged is not None:
+        return "duplicate"
+    handover = await inbox.active_handover(session, conversation_id)
+    if handover is None:
+        return "ai_off"
+    assistant = await get_assistant(session, tenant_id)
+    if assistant is None or not assistant.auto_reply_enabled:
+        return "assistant_off"
+    config = await active_config(session, assistant)
+    if config is None:
+        return "assistant_off"
+    if not config.handover_ack_enabled:
+        return "ai_off"
+    contact = await session.get(Contact, conversation.contact_id)
+    if contact is None or contact.consent_status == ConsentStatus.OPTED_OUT:
+        return "opted_out"
+    now = datetime.now(UTC)
+    if not service_window_open(conversation, now):
+        return "window_closed"
+    if config.handover_ack_cooldown_minutes > 0:
+        since = now - timedelta(minutes=config.handover_ack_cooldown_minutes)
+        spoke = await session.scalar(
+            select(Message.id)
+            .where(
+                Message.conversation_id == conversation_id,
+                Message.direction == Direction.OUTBOUND,
+                Message.created_at > since,
+                (Message.sender_type == SenderType.AGENT)
+                | (Message.ai_provenance["handover"].astext == "true")
+                | (Message.ai_provenance["kind"].astext == "handover_ack"),
+            )
+            .limit(1)
+        )
+        if spoke is not None:
+            return "ack_recent"
+    try:
+        msg = await outbound.queue_message(
+            session,
+            tenant_id,
+            outbound.OutboundRequest(
+                number_id=conversation.number_id,
+                contact_id=conversation.contact_id,
+                text=config.handover_ack_message,
+                # Not an AI answer: it is not counted as one, and the conversation
+                # still waits for a reply from the team.
+                sender_type=SenderType.SYSTEM,
+                ai_provenance={"kind": "handover_ack", "reply_to": str(trigger_id)},
+            ),
+        )
+    except AppError as exc:
+        log.warning("ai_handover_ack_blocked", conversation_id=str(conversation_id), code=exc.code)
+        return f"blocked:{exc.code}"
+    job = await outbound.outbox_job_for(session, msg.id)
+    if job is not None:
+        run_after_commit(session, lambda: outbound.dispatch_job(job))
+    return "acknowledged"
+
+
 def _closing(outcome: Outcome, prepared: Prepared, conversation: Conversation) -> str:
     """Whether this reply ends the conversation. Never for a handover, a booking action,
     or a conversation waiting for a person; and feedback is asked for at most once."""
@@ -445,6 +545,27 @@ def _hits(outcome: Outcome) -> int | None:
     return hits if isinstance(hits, int) else None
 
 
+async def _show_typing(tenant_id: uuid.UUID, number_id: uuid.UUID, trigger_id: uuid.UUID) -> None:
+    """Best effort: the customer sees blue ticks and "typing…" while the reply is made."""
+    try:
+        async with app_transaction(tenant_id) as session:
+            message = await session.get(Message, trigger_id)
+            number = await session.get(WhatsAppNumber, number_id)
+            if message is None or not message.wa_message_id or number is None:
+                return
+            account = await session.get(WhatsAppAccount, number.account_id)
+            if account is None:
+                return
+            token = await wa.read_credential(session, account, CredentialKind.BUSINESS_TOKEN)
+            phone_number_id, wa_message_id = number.phone_number_id, message.wa_message_id
+        if token is None:
+            return
+        async with GraphClient() as graph:
+            await graph.show_typing(token, phone_number_id, wa_message_id)
+    except Exception as exc:  # never let the indicator cost the reply
+        log.info("ai_typing_indicator_failed", error=str(exc)[:200])
+
+
 async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uuid.UUID) -> str:
     redis = get_redis()
     lock_key = f"ai_reply_lock:{conversation_id}"
@@ -456,6 +577,11 @@ async def reply(conversation_id: uuid.UUID, tenant_id: uuid.UUID, trigger_id: uu
     try:
         async with app_transaction(tenant_id) as session:
             prepared = await _prepare(session, tenant_id, conversation_id, trigger_id)
+        if prepared == "ai_off":
+            async with app_transaction(tenant_id) as session:
+                result = await _acknowledge(session, tenant_id, conversation_id, trigger_id)
+            log.info("ai_handover_ack", conversation_id=str(conversation_id), result=result)
+            return result
         if isinstance(prepared, str):
             return prepared
         knowledge, retrieval_info = await _retrieve(tenant_id, conversation_id, prepared)
