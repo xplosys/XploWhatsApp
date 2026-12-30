@@ -9,7 +9,7 @@
    reply through the normal outbox and policy engine. A handover sends the
    business's handover message and turns AI off for that conversation.
 5. While a person has the conversation, a customer who writes again gets the
-   business's acknowledgement ("a member of our team will reply") instead of an AI
+   business's acknowledgement ("Our team will reply shortly") instead of an AI
    answer, at most once per cooldown (`_acknowledge`). No model runs for it.
 """
 

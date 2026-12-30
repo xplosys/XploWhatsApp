@@ -40,8 +40,7 @@ const OUTCOME_LABEL: Record<string, string> = {
   provider_incomplete: "Answer cut off",
 };
 
-const DEFAULT_HANDOVER_ACK =
-  "Your conversation is now with a member of our team. They will reply to you here as soon as they can.";
+const DEFAULT_HANDOVER_ACK = "Your conversation is now with our team. Our team will reply shortly.";
 
 function emptyConfig(models: AIModel[]): AssistantConfig {
   const first = models[0];
@@ -52,7 +51,7 @@ function emptyConfig(models: AIModel[]): AssistantConfig {
     business_hours: "",
     tone: "friendly",
     reply_language: "match_customer",
-    handover_message: "Thanks for your message. A member of our team will reply to you shortly.",
+    handover_message: "Thanks for your message. Our team will reply shortly.",
     handover_ack_enabled: true,
     handover_ack_message: DEFAULT_HANDOVER_ACK,
     handover_ack_cooldown_minutes: 5,

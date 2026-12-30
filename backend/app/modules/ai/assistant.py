@@ -37,7 +37,7 @@ class AssistantConfig(BaseModel):
     tone: Literal["friendly", "professional", "concise"] = "friendly"
     reply_language: Literal["match_customer", "business_default"] = "match_customer"
     handover_message: str = Field(
-        default="Thanks for your message. A member of our team will reply to you shortly.",
+        default="Thanks for your message. Our team will reply shortly.",
         min_length=1,
         max_length=1000,
     )
@@ -47,8 +47,7 @@ class AssistantConfig(BaseModel):
         " member of the team will reply.",
     )
     handover_ack_message: str = Field(
-        default="Your conversation is now with a member of our team. They will reply to you here as soon as"
-        " they can.",
+        default="Your conversation is now with our team. Our team will reply shortly.",
         min_length=1,
         max_length=1000,
     )
