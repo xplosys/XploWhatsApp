@@ -24,6 +24,8 @@ import type {
 import { useAuth } from "@/lib/auth/AuthProvider";
 import { formatDateTime } from "@/lib/locale";
 
+const DEFAULT_HANDOVER_ACK = "Thanks for your message. Our team will reply shortly.";
+
 const PROVIDER_LABEL: Record<string, string> = { gemini: "Google Gemini", openai: "OpenAI", groq: "Groq" };
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -50,6 +52,8 @@ function emptyConfig(models: AIModel[]): AssistantConfig {
     tone: "friendly",
     reply_language: "match_customer",
     handover_message: "Thanks for your message. A member of our team will reply to you shortly.",
+    handover_ack_enabled: true,
+    handover_ack_message: DEFAULT_HANDOVER_ACK,
     max_reply_chars: 1000,
     summary_on_handover: true,
     greet_by_name: true,
@@ -450,6 +454,31 @@ function AssistantForm({
           onChange={(e) => set("handover_message", e.target.value)}
           required
         />
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={draft.handover_ack_enabled ?? true}
+            onChange={(e) => set("handover_ack_enabled", e.target.checked)}
+            className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--xp-brand)]"
+          />
+          <span>
+            Acknowledge customers who write again while your team is handling the conversation
+            <span className="block text-xs text-muted">
+              Sent at most once every 30 minutes, and not within 30 minutes of a reply from your team. No AI is used.
+            </span>
+          </span>
+        </label>
+        {(draft.handover_ack_enabled ?? true) && (
+          <TextAreaField
+            label="Acknowledgement message"
+            hint="For example: the conversation is now with your team and they will reply shortly."
+            value={draft.handover_ack_message ?? DEFAULT_HANDOVER_ACK}
+            maxLength={1000}
+            rows={2}
+            onChange={(e) => set("handover_ack_message", e.target.value)}
+            required
+          />
+        )}
         <label className="flex items-start gap-2 text-sm">
           <input
             type="checkbox"

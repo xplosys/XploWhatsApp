@@ -14,6 +14,7 @@ from app.core.errors import NotFound
 from app.modules.ai.models import Assistant, AssistantVersion, ProviderKey
 
 WHATSAPP_TEXT_LIMIT = 4096
+DEFAULT_HANDOVER_ACK = "Thanks for your message. Our team will reply shortly."
 
 
 class ModelChoice(BaseModel):
@@ -41,6 +42,16 @@ class AssistantConfig(BaseModel):
         min_length=1,
         max_length=1000,
     )
+    handover_ack_enabled: bool = Field(
+        default=True,
+        description="While a person is handling a conversation, acknowledge new customer messages.",
+    )
+    handover_ack_message: str = Field(
+        default=DEFAULT_HANDOVER_ACK,
+        min_length=1,
+        max_length=1000,
+        description="Sent when the customer writes again while the conversation waits for a person.",
+    )
     max_reply_chars: int = Field(default=1000, ge=100, le=WHATSAPP_TEXT_LIMIT)
     summary_on_handover: bool = Field(
         default=True, description="Write a short summary for staff when the assistant hands over."
@@ -55,7 +66,9 @@ class AssistantConfig(BaseModel):
     primary: ModelChoice
     fallbacks: list[ModelChoice] = Field(default_factory=list, max_length=3)
 
-    @field_validator("business_description", "instructions", "business_hours", "handover_message")
+    @field_validator(
+        "business_description", "instructions", "business_hours", "handover_message", "handover_ack_message"
+    )
     @classmethod
     def _strip(cls, value: str) -> str:
         return value.strip()

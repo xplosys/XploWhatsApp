@@ -403,6 +403,8 @@ export interface ChatMessage {
     closing?: "wrap_up" | "goodbye";
     /** What the customer said when asked for feedback. */
     feedback?: { rating: number | null; comment: string };
+    /** Set on automatic messages that are not AI answers. */
+    auto?: "handover_ack";
   } | null;
 }
 
@@ -446,6 +448,9 @@ export interface AssistantConfig {
   tone: "friendly" | "professional" | "concise";
   reply_language: "match_customer" | "business_default";
   handover_message: string;
+  /** While a person handles a conversation, acknowledge new customer messages. */
+  handover_ack_enabled?: boolean;
+  handover_ack_message?: string;
   max_reply_chars: number;
   summary_on_handover: boolean;
   /** Greet the customer by name in the first reply of a conversation. */

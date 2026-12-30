@@ -7,14 +7,14 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import AsyncIterator, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import httpx
 import pyotp
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.cli import _create_super_admin
 from app.db.session import admin_transaction, app_transaction, drain_after_commit
@@ -466,6 +466,66 @@ async def test_assistant_can_ask_for_a_person(clinic: Actor, client: httpx.Async
     [msg] = await ai_messages(clinic.tenant_id)
     assert msg.body.startswith("I'll ask our team") and msg.ai_provenance["reason"] == "needs_human"
     assert (await conversation(clinic.tenant_id)).needs_human is True
+
+
+async def _age_outbound(tenant_id: str, minutes: int) -> None:
+    """Pretend every message we sent was sent `minutes` earlier."""
+    async with app_transaction(uuid.UUID(tenant_id)) as s:
+        await s.execute(
+            update(Message)
+            .where(Message.direction == "outbound")
+            .values(created_at=Message.created_at - timedelta(minutes=minutes))
+        )
+
+
+async def test_customer_is_acknowledged_while_a_person_handles_it(
+    clinic: Actor, client: httpx.AsyncClient, ai: FakeAI, meta: FakeMeta
+) -> None:
+    await setup_assistant(clinic, config())
+    ai.reply("openai", "I'll ask our team to help with the refund.", needs_human=True)
+    assert "handover" in await deliver(client, inbound_text("I want a refund", wamid="wamid.K1"))
+    calls = len(ai.calls("openai"))
+
+    # The customer writes again while the team has it: the default acknowledgement, no AI.
+    results = await deliver(client, inbound_text("Hello? Anyone there?", wamid="wamid.K2"))
+    assert "acknowledged" in results
+    assert meta.sent[-1]["text"]["body"] == "Thanks for your message. Our team will reply shortly."
+    assert len(ai.calls("openai")) == calls
+    async with app_transaction(uuid.UUID(clinic.tenant_id)) as s:
+        ack = (await s.execute(select(Message).where(Message.sender_type == "system"))).scalar_one()
+    assert ack.ai_provenance is not None and ack.ai_provenance["auto"] == "handover_ack"
+    conv = await conversation(clinic.tenant_id)
+    assert conv.ai_enabled is False and conv.needs_human is True
+
+    # Not again straight away.
+    sent = len(meta.sent)
+    assert "ack_recent" in await deliver(client, inbound_text("Please reply", wamid="wamid.K3"))
+    assert len(meta.sent) == sent
+
+    # Nor while a team member is replying.
+    await _age_outbound(clinic.tenant_id, 31)
+    r = await clinic.post(f"{API}/conversations/{conv.id}/messages", json={"text": "Hi, Meera here."})
+    assert r.status_code == 202, r.text
+    await run_jobs()
+    sent = len(meta.sent)
+    assert "ack_recent" in await deliver(client, inbound_text("Hi Meera", wamid="wamid.K4"))
+    assert len(meta.sent) == sent
+
+    # After a quiet half hour, with the business's own wording.
+    await _age_outbound(clinic.tenant_id, 31)
+    await setup_assistant(
+        clinic, config(handover_ack_message="Got it! Sunrise Dental's team will reply soon.")
+    )
+    assert "acknowledged" in await deliver(client, inbound_text("Still waiting", wamid="wamid.K5"))
+    assert meta.sent[-1]["text"]["body"] == "Got it! Sunrise Dental's team will reply soon."
+
+    # Switched off: nothing is sent.
+    await _age_outbound(clinic.tenant_id, 31)
+    await setup_assistant(clinic, config(handover_ack_enabled=False))
+    sent = len(meta.sent)
+    assert "ai_off" in await deliver(client, inbound_text("Hello?", wamid="wamid.K6"))
+    assert len(meta.sent) == sent
+    assert len(ai.calls("openai")) == calls
 
 
 # ---- greeting, closing and feedback ---------------------------------------------

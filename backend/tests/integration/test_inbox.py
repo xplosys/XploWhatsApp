@@ -288,9 +288,10 @@ async def test_ai_handover_records_question_and_writes_summary(
     assert (await clinic.get(f"{API}/knowledge/unanswered")).json()["open"] == 0
     assert (await clinic.get(f"{API}/knowledge/unanswered", params={"status": "all"})).json()["total"] == 1
 
-    # A new message makes the summary stale; asking again writes a new one.
+    # A new message (and the automatic acknowledgement it gets while the team has the
+    # conversation) makes the summary stale; asking again writes a new one.
     await deliver(client, inbound_text("Hello??", wamid="wamid.IN0002"))
-    assert (await clinic.get(f"{API}/conversations/{conv['id']}/summary")).json()["new_messages"] == 1
+    assert (await clinic.get(f"{API}/conversations/{conv['id']}/summary")).json()["new_messages"] == 2
     ai.raw("openai", json.dumps({"summary": "Priya wants a refund and is waiting."}))
     r = await clinic.post(f"{API}/conversations/{conv['id']}/summary")
     assert r.status_code == 202 and r.json()["status"] == "queued"
