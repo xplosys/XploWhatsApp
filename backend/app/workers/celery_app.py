@@ -100,11 +100,41 @@ celery_app.conf.update(
 )
 
 
+# Modules the tasks import when they first run. Importing them in the main process,
+# before it forks its children, means no child pays for it on its first task (about a
+# second for the AI reply path, on top of the customer's wait).
+PRELOAD = (
+    "app.modules.ai.autoreply",
+    "app.modules.conversations.outbound",
+    "app.modules.conversations.summary",
+    "app.modules.webhooks.processor",
+    "app.modules.webhooks.sweeper",
+    "app.modules.whatsapp.service",
+    "app.modules.knowledge.service",
+    "app.modules.knowledge.sweeper",
+    "app.modules.appointments.messaging",
+    "app.modules.billing.events",
+    "app.modules.billing.notices",
+    "app.modules.privacy.service",
+    "app.modules.privacy.sweeper",
+)
+
+
+@worker_init.connect
+def _preload_task_modules(**_: Any) -> None:
+    import importlib
+
+    for name in PRELOAD:
+        importlib.import_module(name)
+
+
 @worker_process_init.connect
 def _init_worker_process(**_: Any) -> None:
-    from app.workers.runtime import reset_loop
+    from app.workers.runtime import reset_loop, run_async, warm_up
 
     reset_loop()
+    # Open the database and Redis connections now rather than on the first task.
+    run_async(warm_up())
 
 
 # ---- metrics (app/core/metrics.py) ------------------------------------------------------

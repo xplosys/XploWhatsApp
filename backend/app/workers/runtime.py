@@ -12,6 +12,8 @@ import threading
 from collections.abc import Coroutine
 from typing import Any
 
+import structlog
+
 _loop: asyncio.AbstractEventLoop | None = None
 _lock = threading.Lock()
 
@@ -26,6 +28,26 @@ def _get_loop() -> asyncio.AbstractEventLoop:
 
 def run_async[T](coro: Coroutine[Any, Any, T]) -> T:
     return _get_loop().run_until_complete(coro)
+
+
+async def warm_up() -> None:
+    """Connect to the database and Redis before the first task. Best effort: a failure
+    here only means the first task connects as usual."""
+    from sqlalchemy import text
+
+    from app.core.redis import get_redis
+    from app.db.session import get_app_engine
+
+    async def connect() -> None:
+        async with get_app_engine().connect() as conn:
+            await conn.execute(text("SELECT 1"))
+        await get_redis().ping()
+
+    try:
+        async with asyncio.timeout(2.0):
+            await connect()
+    except Exception as exc:
+        structlog.get_logger(__name__).warning("worker_warm_up_failed", error=f"{type(exc).__name__}: {exc}")
 
 
 def reset_loop() -> None:
