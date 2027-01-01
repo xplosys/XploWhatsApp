@@ -959,3 +959,33 @@ async def test_own_number_command_registers_a_number_not_yet_on_cloud_api(
     await register("owner@sunrisedental.in", "Sunrise Dental")
     await connect_own_number_async("owner@sunrisedental.in", "+91 98765 43210", BUSINESS_TOKEN)
     assert list(meta.registered) == [PHONE_NUMBER_ID]
+
+
+async def test_own_number_command_takes_the_account_id_when_the_token_names_none(
+    register: RegisterFn, meta: FakeMeta
+) -> None:
+    """Many system user tokens list their scopes but no account IDs. Without --waba-id the
+    command says how to go on; with it, the number is found in that account."""
+    from app.cli import connect_own_number_async
+
+    meta.token_lists_accounts = False
+    meta.phone_numbers[0]["platform_type"] = "CLOUD_API"
+    owner = await register("owner@sunrisedental.in", "Sunrise Dental")
+
+    with pytest.raises(typer.BadParameter, match="--waba-id"):
+        await connect_own_number_async("owner@sunrisedental.in", "+919876543210", BUSINESS_TOKEN)
+
+    await connect_own_number_async("owner@sunrisedental.in", "+919876543210", BUSINESS_TOKEN, WABA_ID)
+    accounts = (await owner.get(f"{API}/whatsapp/accounts")).json()
+    numbers = [n for a in accounts for n in a["numbers"]]
+    assert [(n["phone_number_id"], n["status"]) for n in numbers] == [(PHONE_NUMBER_ID, "connected")]
+
+
+async def test_own_number_command_refuses_an_account_the_token_does_not_cover(
+    register: RegisterFn, meta: FakeMeta
+) -> None:
+    from app.cli import connect_own_number_async
+
+    await register("owner@sunrisedental.in", "Sunrise Dental")
+    with pytest.raises(typer.BadParameter, match="does not cover"):
+        await connect_own_number_async("owner@sunrisedental.in", "+919876543210", BUSINESS_TOKEN, "999")

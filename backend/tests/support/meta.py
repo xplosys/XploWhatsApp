@@ -34,6 +34,8 @@ class FakeMeta:
     # Coexistence: the number is also on the WhatsApp Business app.
     on_business_app: bool = False
     syncs: list[str] = field(default_factory=list)
+    # False: debug_token lists the scopes without account IDs, as many system user tokens do.
+    token_lists_accounts: bool = True
     sent: list[dict[str, Any]] = field(default_factory=list)
     typing: list[dict[str, Any]] = field(default_factory=list)  # read receipts with "typing…"
     requests: list[httpx.Request] = field(default_factory=list)
@@ -93,8 +95,10 @@ class FakeMeta:
                         "is_valid": self.token_valid,
                         "scopes": self.scopes,
                         "granular_scopes": [
-                            {"scope": "whatsapp_business_management", "target_ids": [WABA_ID]},
-                            {"scope": "whatsapp_business_messaging", "target_ids": [WABA_ID]},
+                            {"scope": scope, "target_ids": [WABA_ID]}
+                            if self.token_lists_accounts
+                            else {"scope": scope}
+                            for scope in ("whatsapp_business_management", "whatsapp_business_messaging")
                         ],
                         "expires_at": 0,
                     }
