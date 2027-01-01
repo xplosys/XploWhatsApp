@@ -7,19 +7,20 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import AsyncIterator, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
 import httpx
 import pyotp
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.cli import _create_super_admin
 from app.db.session import admin_transaction, app_transaction, drain_after_commit
 from app.modules.ai.models import AIModel, AIModelPrice, UsageRecord
 from app.modules.conversations.models import Conversation, Message
+from app.modules.whatsapp.graph import GraphClient, GraphError
 from app.workers.dispatch import AI_AUTO_REPLY, DISPATCHED, PROCESS_WEBHOOK_EVENT, SEND_OUTBOX_JOB
 from tests.conftest import META_APP_ID, META_APP_SECRET, PASSWORD, Actor, RegisterFn
 from tests.integration.test_whatsapp import connect
@@ -334,6 +335,15 @@ async def test_inbound_message_gets_grounded_ai_reply(
     assert msg.body.startswith("Hi Priya!") and msg.status == "accepted"
     assert msg.ai_provenance["provider"] == "openai" and msg.ai_provenance["model"] == "gpt-test-mini"
     assert meta.sent[-1]["text"]["body"] == msg.body
+    # The customer saw blue ticks and "typing…" while the reply was made.
+    assert meta.typing == [
+        {
+            "messaging_product": "whatsapp",
+            "status": "read",
+            "message_id": "wamid.IN0001",
+            "typing_indicator": {"type": "text"},
+        }
+    ]
 
     [call] = ai.calls("openai")
     assert "Sunrise Dental" in call["instructions"] and "₹800" in call["instructions"]
@@ -546,6 +556,83 @@ async def test_no_closing_during_handover_or_when_switched_off(
     assert conv.status == "open" and conv.needs_human is True
 
 
+async def acknowledgements(tenant_id: str) -> list[Message]:
+    async with app_transaction(uuid.UUID(tenant_id)) as s:
+        rows = list(
+            (
+                await s.execute(
+                    select(Message)
+                    .where(Message.ai_provenance["kind"].astext == "handover_ack")
+                    .order_by(Message.created_at)
+                )
+            ).scalars()
+        )
+        for r in rows:
+            s.expunge(r)
+        return rows
+
+
+async def age_outbound(tenant_id: str, minutes: int) -> None:
+    """Pretend everything sent so far went out `minutes` ago."""
+    async with app_transaction(uuid.UUID(tenant_id)) as s:
+        await s.execute(
+            update(Message)
+            .where(Message.direction == "outbound")
+            .values(created_at=Message.created_at - timedelta(minutes=minutes))
+        )
+
+
+async def test_customer_writing_during_handover_is_acknowledged(
+    clinic: Actor, client: httpx.AsyncClient, ai: FakeAI, meta: FakeMeta
+) -> None:
+    await setup_assistant(clinic, config(handover_ack_message="Our team has your chat and will reply soon."))
+    ai.reply("openai", "Let me get a colleague for the refund.", needs_human=True)
+    assert "handover" in await deliver(client, inbound_text("I want a refund", wamid="wamid.K1"))
+    model_calls = len(ai.calls("openai"))
+
+    # Right after the handover message: nothing more is sent.
+    assert "ack_recent" in await deliver(client, inbound_text("Hello?", wamid="wamid.K2"))
+    assert await acknowledgements(clinic.tenant_id) == []
+
+    # Later, still waiting for a person: the business's acknowledgement, no model call.
+    await age_outbound(clinic.tenant_id, 10)
+    assert "acknowledged" in await deliver(client, inbound_text("Anyone there?", wamid="wamid.K3"))
+    [ack] = await acknowledgements(clinic.tenant_id)
+    assert ack.body == "Our team has your chat and will reply soon." and ack.sender_type == "system"
+    assert ack.ai_provenance["reply_to"]
+    assert len(ai.calls("openai")) == model_calls
+    conv = await conversation(clinic.tenant_id)
+    assert conv.ai_enabled is False and conv.awaiting_reply is True
+    assert len([u for u in await usage(clinic.tenant_id) if u.metric == "ai_reply"]) == 1
+
+    # Once per cooldown, and not right after the team has replied.
+    assert "ack_recent" in await deliver(client, inbound_text("Hello??", wamid="wamid.K4"))
+    await age_outbound(clinic.tenant_id, 10)
+    r = await clinic.post(f"{API}/conversations/{conv.id}/messages", json={"text": "Hi Priya, checking now."})
+    assert r.status_code == 202, r.text
+    await run_jobs()
+    assert "ack_recent" in await deliver(client, inbound_text("Thanks", wamid="wamid.K5"))
+    assert len(await acknowledgements(clinic.tenant_id)) == 1
+
+    # Turned off by the business: nothing is sent.
+    await setup_assistant(clinic, config(handover_ack_enabled=False))
+    await age_outbound(clinic.tenant_id, 10)
+    assert "ai_off" in await deliver(client, inbound_text("Hello again", wamid="wamid.K6"))
+    assert len(await acknowledgements(clinic.tenant_id)) == 1
+
+    # A person took over by turning AI off, with 0 minutes: every message is acknowledged.
+    await setup_assistant(clinic, config(handover_ack_cooldown_minutes=0))
+    assert "acknowledged" in await deliver(client, inbound_text("Still there?", wamid="wamid.K7"))
+    assert "acknowledged" in await deliver(client, inbound_text("Hello?", wamid="wamid.K8"))
+    assert len(await acknowledgements(clinic.tenant_id)) == 3
+
+    # Handed back to the assistant: answers resume, no acknowledgement.
+    await clinic.put(f"{API}/conversations/{conv.id}/ai", json={"enabled": True})
+    ai.reply("openai", "Hello! How can I help?")
+    assert "replied" in await deliver(client, inbound_text("Hi", wamid="wamid.K9"))
+    assert len(await acknowledgements(clinic.tenant_id)) == 3
+
+
 async def test_invalid_json_and_prompt_leaks_are_rejected(
     clinic: Actor, client: httpx.AsyncClient, ai: FakeAI
 ) -> None:
@@ -590,13 +677,27 @@ async def test_running_the_same_job_twice_sends_one_reply(
     assert len(await ai_messages(clinic.tenant_id)) == 1
 
 
+async def test_typing_indicator_failure_never_blocks_the_reply(
+    clinic: Actor, client: httpx.AsyncClient, ai: FakeAI, meta: FakeMeta, monkeypatch: Any
+) -> None:
+    async def broken(*_: Any) -> None:
+        raise GraphError("Typing indicator is not available.")
+
+    monkeypatch.setattr(GraphClient, "show_typing", broken)
+    await setup_assistant(clinic, config())
+    ai.reply("openai", "We're open Mon-Sat 9am to 7pm.")
+    assert await deliver(client, inbound_text("When are you open?")) == ["processed", "replied", "done"]
+    assert meta.typing == [] and meta.sent[-1]["text"]["body"] == "We're open Mon-Sat 9am to 7pm."
+
+
 async def test_no_automatic_reply_when_not_allowed(
-    clinic: Actor, client: httpx.AsyncClient, ai: FakeAI, plan_limits: Any
+    clinic: Actor, client: httpx.AsyncClient, ai: FakeAI, meta: FakeMeta, plan_limits: Any
 ) -> None:
     await setup_assistant(clinic, config())
     # STOP is a consent keyword, not a question.
     await deliver(client, inbound_text("STOP"))
     assert await ai_messages(clinic.tenant_id) == [] and ai.calls("openai") == []
+    assert meta.typing == []  # no "typing…" when no reply is coming
     await deliver(client, inbound_text("START", wamid="wamid.IN0002"))
     assert await ai_messages(clinic.tenant_id) == []
 

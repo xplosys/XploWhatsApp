@@ -35,6 +35,7 @@ class FakeMeta:
     on_business_app: bool = False
     syncs: list[str] = field(default_factory=list)
     sent: list[dict[str, Any]] = field(default_factory=list)
+    typing: list[dict[str, Any]] = field(default_factory=list)  # read receipts with "typing…"
     requests: list[httpx.Request] = field(default_factory=list)
     # path regex -> (status, body) to force an error response
     failures: dict[str, tuple[int, dict[str, Any]]] = field(default_factory=dict)
@@ -158,6 +159,10 @@ class FakeMeta:
         m = re.fullmatch(r"/(\d+)/messages", path)
         if m and method == "POST":
             body = json.loads(request.content)
+            if body.get("status") == "read":
+                assert body["messaging_product"] == "whatsapp" and body["message_id"]
+                self.typing.append(body)
+                return httpx.Response(200, json={"success": True})
             self.sent.append(body)
             self._counter += 1
             wamid = f"wamid.OUT{self._counter:04d}"

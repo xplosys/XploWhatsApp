@@ -684,6 +684,7 @@ function Bubble({ message: m }: { message: ChatMessage }) {
           {formatDateTime(m.wa_timestamp ?? m.created_at)}
           {!inbound && ` · ${STATUS_LABEL[m.status] ?? m.status}`}
           {m.sender_type === "ai" && (m.ai_provenance?.model ? ` · AI (${m.ai_provenance.model})` : " · AI")}
+          {m.ai_provenance?.kind === "handover_ack" && " · Automatic acknowledgement"}
         </p>
         {m.sender_type === "ai" && !!m.ai_provenance?.sources?.length && (
           <p className="mt-1 text-xs text-muted">

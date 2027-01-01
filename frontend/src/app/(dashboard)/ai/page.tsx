@@ -40,6 +40,8 @@ const OUTCOME_LABEL: Record<string, string> = {
   provider_incomplete: "Answer cut off",
 };
 
+const DEFAULT_HANDOVER_ACK = "Your conversation is now with our team. Our team will reply shortly.";
+
 function emptyConfig(models: AIModel[]): AssistantConfig {
   const first = models[0];
   return {
@@ -49,7 +51,10 @@ function emptyConfig(models: AIModel[]): AssistantConfig {
     business_hours: "",
     tone: "friendly",
     reply_language: "match_customer",
-    handover_message: "Thanks for your message. A member of our team will reply to you shortly.",
+    handover_message: "Thanks for your message. Our team will reply shortly.",
+    handover_ack_enabled: true,
+    handover_ack_message: DEFAULT_HANDOVER_ACK,
+    handover_ack_cooldown_minutes: 5,
     max_reply_chars: 1000,
     summary_on_handover: true,
     greet_by_name: true,
@@ -450,6 +455,44 @@ function AssistantForm({
           onChange={(e) => set("handover_message", e.target.value)}
           required
         />
+        <div className="space-y-3 rounded-control bg-surface-muted p-4">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={draft.handover_ack_enabled ?? true}
+              onChange={(e) => set("handover_ack_enabled", e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--xp-brand)]"
+            />
+            <span>
+              Let customers know a person is handling their conversation
+              <span className="block text-xs text-muted">
+                While your team has a conversation (after a handover, or when AI is turned off for it), a customer who
+                writes again gets the message below instead of an AI answer. It does not count toward AI usage.
+              </span>
+            </span>
+          </label>
+          {(draft.handover_ack_enabled ?? true) && (
+            <>
+              <TextAreaField
+                label="Acknowledgement message"
+                value={draft.handover_ack_message ?? DEFAULT_HANDOVER_ACK}
+                maxLength={1000}
+                rows={2}
+                onChange={(e) => set("handover_ack_message", e.target.value)}
+                required
+              />
+              <TextField
+                label="Send at most once every (minutes)"
+                hint="Not sent within this long of the handover message, an earlier acknowledgement or a reply from your team. 0 sends it for every message."
+                type="number"
+                min={0}
+                max={1440}
+                value={draft.handover_ack_cooldown_minutes ?? 5}
+                onChange={(e) => set("handover_ack_cooldown_minutes", Number(e.target.value))}
+              />
+            </>
+          )}
+        </div>
         <label className="flex items-start gap-2 text-sm">
           <input
             type="checkbox"
